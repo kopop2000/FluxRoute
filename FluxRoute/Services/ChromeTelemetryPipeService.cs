@@ -55,8 +55,7 @@ public sealed class ChromeTelemetryPipeService : BackgroundService
             }
             catch (Exception exception) when (
                 exception is IOException
-                or TimeoutException
-                or InvalidDataException)
+                or TimeoutException)
             {
                 if (connected)
                     _logger.LogWarning(exception, "Соединение с монитором YouTube из Chrome прервано.");
