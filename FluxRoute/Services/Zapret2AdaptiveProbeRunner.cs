@@ -336,8 +336,8 @@ throw 'Параметр TCP timestamps недоступен.'
                     startedProcess.Dispose();
                     engineProcess = null;
 
-                    // Igareck records this rare Cygwin DLL initialization error and retries;
-                    // any other early exit is reported immediately.
+                    // При редкой ошибке инициализации Cygwin DLL используется повторный запуск;
+                    // любая другая ранняя ошибка сразу попадает в диагностику.
                     if (exitCode != unchecked((int)0xC0000142) || attempt == 3)
                     {
                         return metrics.Build() with
@@ -1275,8 +1275,8 @@ throw 'Параметр TCP timestamps недоступен.'
         {
             lock (_sync)
             {
-                // Keep the most recent attempted ID. A later successful metadata lookup
-                // replaces it with the video ID whose segment was actually measured.
+                // Сохраняем последний проверяемый ID. При успешном ответе Player API
+                // он будет заменён ID видео, сегмент которого действительно измерялся.
                 _videoId = videoId;
             }
         }
