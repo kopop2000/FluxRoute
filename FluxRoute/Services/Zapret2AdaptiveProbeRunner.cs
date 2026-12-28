@@ -269,6 +269,7 @@ throw 'Параметр TCP timestamps недоступен.'
         var metrics = new ProbeMeasurementState(diagnosticFilePath, preflightLogPath, engineLogPath);
         var failureStage = "Preparation";
         Process? engineProcess = null;
+        ProbeSourcePortLease? portLease = null;
         Task<string>? stdoutTask = null;
         Task<string>? stderrTask = null;
 
@@ -278,10 +279,11 @@ throw 'Параметр TCP timestamps недоступен.'
             EnsureNoCompetingEngine();
 
             var bundle = FindBundle();
-            using var portLease = new ProbeSourcePortLease(Math.Clamp(sourcePortCount, 8, 128));
+            var activePortLease = new ProbeSourcePortLease(Math.Clamp(sourcePortCount, 8, 128));
+            portLease = activePortLease;
             IReadOnlyList<string> probeArguments = recipe is null
                 ? Array.Empty<string>()
-                : CreateProbeArguments(recipe, bundle, interfaceIndex, portLease.Ports);
+                : CreateProbeArguments(recipe, bundle, interfaceIndex, activePortLease.Ports);
 
             var probeManifest = new
             {
@@ -294,7 +296,7 @@ throw 'Параметр TCP timestamps недоступен.'
                 WorkingDirectory = bundle.WorkingDirectory,
                 FixedVideoId = fixedVideoId,
                 RequestTimeout = timeout,
-                SourcePorts = portLease.Ports,
+                SourcePorts = activePortLease.Ports,
                 PreflightArguments = recipe is null
                     ? Array.Empty<string>()
                     : new[] { "--intercept=0" }.Concat(probeArguments).ToArray(),
@@ -367,7 +369,7 @@ throw 'Параметр TCP timestamps недоступен.'
                 }
             }
 
-            using var client = CreateProbeClient(portLease, metrics, timeout);
+            using var client = CreateProbeClient(activePortLease, metrics, timeout);
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(timeout);
 
@@ -487,8 +489,10 @@ throw 'Параметр TCP timestamps недоступен.'
         }
         finally
         {
-            if (engineProcess is not null)
+            try
             {
+                if (engineProcess is not null)
+                {
                 Exception? stopFailure = null;
                 try
                 {
@@ -527,6 +531,12 @@ throw 'Параметр TCP timestamps недоступен.'
                         "Не удалось гарантировать остановку тестового winws2. Подбор прерван, чтобы не смешивать стратегии.",
                         stopFailure);
                 }
+            }
+            }
+            finally
+            {
+                // Source ports remain reserved until the matching WinDivert process is confirmed stopped.
+                portLease?.Dispose();
             }
         }
     }
