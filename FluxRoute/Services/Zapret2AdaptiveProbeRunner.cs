@@ -321,6 +321,7 @@ throw 'Параметр TCP timestamps недоступен.'
                     preflightLogPath!,
                     cancellationToken).ConfigureAwait(false);
 
+                EnsureNoCompetingEngine();
                 failureStage = "Winws2Startup";
                 for (var attempt = 1; attempt <= 3; attempt++)
                 {
@@ -470,11 +471,11 @@ throw 'Параметр TCP timestamps недоступен.'
         catch (InvalidOperationException exception)
             when (exception.Message.Contains("Найден запущенный процесс", StringComparison.Ordinal))
         {
-            return metrics.Build() with
-            {
-                FailureStage = "CompetingEngine",
-                FailureReason = LimitText(exception.Message, 1200)
-            };
+            // A competing engine appearing during the scan invalidates all subsequent
+            // comparisons. Abort the run rather than recording hundreds of identical skips.
+            throw new ProbeEnvironmentException(
+                "Во время автономного подбора обнаружен другой DPI-процесс. Сравнение стратегий прервано: " + exception.Message,
+                exception);
         }
         catch (FileNotFoundException exception)
         {
@@ -1283,6 +1284,14 @@ throw 'Параметр TCP timestamps недоступен.'
             exception is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
         {
             // Процесс завершился между проверкой и остановкой либо Windows отказала в остановке.
+        }
+    }
+
+    private sealed class ProbeEnvironmentException : InvalidOperationException
+    {
+        public ProbeEnvironmentException(string message, Exception innerException)
+            : base(message, innerException)
+        {
         }
     }
 
