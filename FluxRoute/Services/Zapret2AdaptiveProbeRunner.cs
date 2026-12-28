@@ -579,12 +579,15 @@ throw 'Параметр TCP timestamps недоступен.'
                     await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken)
                         .ConfigureAwait(false);
                     metrics.AddTcp(connectWatch.Elapsed.TotalMilliseconds);
-                    return new NetworkStream(socket, ownsSocket: true);
+                    // The lease owns the socket. Disposing this stream must not release
+                    // the source port while the test winws2 raw filter is still active.
+                    return new NetworkStream(socket, ownsSocket: false);
                 }
                 catch (Exception exception) when (
                     exception is SocketException or IOException or OperationCanceledException)
                 {
-                    socket.Dispose();
+                    // Keep even failed connection sockets bound until the paired winws2 exits.
+                    // Otherwise another process could reuse a source port still present in its filter.
                     lastError = exception;
                     if (exception is OperationCanceledException)
                         throw;
@@ -1402,14 +1405,14 @@ throw 'Параметр TCP timestamps недоступен.'
         }
     }
 
-    private sealed class ProbeSourcePortLease : IDisposable
+    internal sealed class ProbeSourcePortLease : IDisposable
     {
         private readonly object _sync = new();
         private readonly Queue<Socket> _available = new();
         private readonly List<Socket> _owned = [];
         private bool _disposed;
 
-        public ProbeSourcePortLease(int count)
+        internal ProbeSourcePortLease(int count)
         {
             if (count is < 8 or > 128)
                 throw new ArgumentOutOfRangeException(nameof(count));
@@ -1443,7 +1446,7 @@ throw 'Параметр TCP timestamps недоступен.'
             }
         }
 
-        public IReadOnlyList<int> Ports
+        internal IReadOnlyList<int> Ports
         {
             get
             {
@@ -1455,7 +1458,7 @@ throw 'Параметр TCP timestamps недоступен.'
             }
         }
 
-        public Socket Rent()
+        internal Socket Rent()
         {
             lock (_sync)
             {
