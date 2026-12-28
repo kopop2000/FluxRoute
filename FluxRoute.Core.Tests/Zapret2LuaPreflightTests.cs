@@ -6,7 +6,7 @@ namespace FluxRoute.Core.Tests;
 public sealed class Zapret2LuaPreflightTests
 {
     [Fact]
-    public void BuildLuaPreflightAssertions_ValidatesGlobalHandlersButNotNativeTlsBlobs()
+    public void BuildLuaPreflightAssertions_ValidatesGlobalHandlersAndNativeTlsBlob()
     {
         var recipe = new Zapret2AdaptiveRecipe
         {
@@ -29,9 +29,10 @@ public sealed class Zapret2LuaPreflightTests
         Assert.Contains(
             "assert(type(_G['multisplit'])=='function','missing Lua handler multisplit')",
             assertions);
-        Assert.Equal(2, assertions.Count);
-        Assert.DoesNotContain(assertions, assertion =>
-            assertion.Contains("fake_default_tls", StringComparison.Ordinal));
+        Assert.Contains(
+            "assert(type(_G['fake_default_tls'])=='string','missing built-in TLS blob fake_default_tls')",
+            assertions);
+        Assert.Equal(3, assertions.Count);
         Assert.DoesNotContain(assertions, assertion => assertion.Contains("type('fake')", StringComparison.Ordinal));
     }
 
