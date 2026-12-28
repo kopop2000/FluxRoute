@@ -16,6 +16,7 @@ public partial class MainViewModel
     private AdaptiveOptimizationRunResult? _youtubeLabLastSuccessfulRun;
     private string? _youtubeLabCurrentMessage;
     private Zapret2EngineInstaller? _youtubeLabEngineInstaller;
+    private string? _youtubeLabEngineDirectory;
     private readonly object _youtubeLabEngineInstallSync = new();
     private CancellationTokenSource? _youtubeLabEngineInstallCancellation;
     private TaskCompletionSource<bool>? _youtubeLabEngineInstallCompletion;
@@ -64,10 +65,10 @@ public partial class MainViewModel
         YouTubeLabStatus.ResultDirectory ?? _youtubeLabLastRun?.ResultDirectory ?? "—";
 
     public bool YouTubeLabEngineInstalled =>
-        Zapret2EngineLocator.FindEngineDirectory() is not null;
+        !string.IsNullOrWhiteSpace(_youtubeLabEngineDirectory);
     public string YouTubeLabEngineStatusText =>
         YouTubeLabEngineInstalled
-            ? $"Zapret2 готов: {Zapret2EngineLocator.FindEngineDirectory()}"
+            ? $"Zapret2 готов: {_youtubeLabEngineDirectory}"
             : _youtubeLabEngineInstallMessage;
     public string YouTubeLabEngineInstallProgressText =>
         _youtubeLabEngineInstallInProgress
@@ -112,6 +113,7 @@ public partial class MainViewModel
         Zapret2EngineInstaller? engineInstaller)
     {
         _youtubeLabEngineInstaller = engineInstaller;
+        RefreshYouTubeLabEngineDirectory();
         _youtubeLabService = service;
         _youtubeLabLastRun = service?.LatestRun ?? service?.LastSuccessfulRun;
         _youtubeLabLastSuccessfulRun = service?.LastSuccessfulRun;
@@ -223,6 +225,9 @@ public partial class MainViewModel
 
             _youtubeLabEngineInstallPercent = 100;
             _youtubeLabEngineInstallMessage = result.Message;
+            if (result.Success)
+                RefreshYouTubeLabEngineDirectory();
+
             if (result.Success && IsZapret2Selected)
                 InitializeZapret2Profiles();
 
@@ -274,6 +279,14 @@ public partial class MainViewModel
     }
 
     private bool CanCancelYouTubeLabEngineInstall() => YouTubeLabCanCancelEngineInstall;
+
+    private void RefreshYouTubeLabEngineDirectory()
+    {
+        _youtubeLabEngineDirectory = Zapret2EngineLocator.FindEngineDirectory();
+        OnPropertyChanged(nameof(YouTubeLabEngineInstalled));
+        OnPropertyChanged(nameof(YouTubeLabEngineStatusText));
+        NotifyYouTubeLabAvailability();
+    }
 
     private void NotifyYouTubeLabAvailability()
     {
