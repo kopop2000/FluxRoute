@@ -1173,11 +1173,13 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         return new AdaptiveProbeMetrics
         {
             VideoId = preferred.Select(item => item.VideoId).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)),
-            YoutubePageSucceeded = trials.Count(item => item.YoutubePageSucceeded) >= (trials.Count + 1) / 2,
+            YoutubePageSucceeded = HasStrictMajority(
+                trials.Count(item => item.YoutubePageSucceeded), trials.Count),
             YoutubeHttpStatus = Mode(trials.Select(item => item.YoutubeHttpStatus)),
             YoutubeResponseHeadersMilliseconds = Median(trials.Select(item => item.YoutubeResponseHeadersMilliseconds)),
             YoutubePageBytes = (long)Median(trials.Select(item => (double?)item.YoutubePageBytes)).GetValueOrDefault(),
-            VideoMetadataSucceeded = trials.Count(item => item.VideoMetadataSucceeded) >= (trials.Count + 1) / 2,
+            VideoMetadataSucceeded = HasStrictMajority(
+                trials.Count(item => item.VideoMetadataSucceeded), trials.Count),
             VideoSegmentSucceeded = successful.Length > 0,
             VideoSegmentHttpStatus = Mode(trials.Select(item => item.VideoSegmentHttpStatus)),
             VideoSegmentBytes = (long)Median(preferred.Select(item => (double?)item.VideoSegmentBytes)).GetValueOrDefault(),
@@ -1196,6 +1198,9 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 : null
         };
     }
+
+    private static bool HasStrictMajority(int successes, int total) =>
+        total > 0 && successes > total / 2;
 
     private static double Score(AdaptiveProbeMetrics metrics, AdaptiveProbeMetrics baseline)
     {
