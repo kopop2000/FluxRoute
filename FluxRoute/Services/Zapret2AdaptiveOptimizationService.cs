@@ -1226,6 +1226,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
 
     private static double GetTargetVideoRate(int? height) => height switch
     {
+        null or <= 0 => 1024 * 1024d,
         <= 360 => 256 * 1024d,
         <= 480 => 512 * 1024d,
         <= 720 => 1024 * 1024d,
