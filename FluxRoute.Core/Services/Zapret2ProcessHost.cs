@@ -57,12 +57,34 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
             }
 
             var distinctIds = ids.Distinct().Order().ToArray();
+            int[] ownedIds;
+            lock (_ownershipGate)
+            {
+                var owned = new List<int>(_ownedProcesses.Count);
+                foreach (var identity in _ownedProcesses.Values)
+                {
+                    if (identity.ProcessHandle.HasExited)
+                        continue;
+
+                    owned.Add(identity.ProcessId);
+                }
+
+                ownedIds = owned
+                    .Where(distinctIds.Contains)
+                    .Distinct()
+                    .Order()
+                    .ToArray();
+            }
+
             return new Zapret2ProcessSnapshot(
                 distinctIds.Length > 0,
                 distinctIds,
                 distinctIds.Length > 0
                     ? $"Найдено процессов winws2: {distinctIds.Length}."
-                    : "Процесс winws2 не найден.");
+                    : "Процесс winws2 не найден.")
+            {
+                OwnedProcessIds = ownedIds
+            };
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
