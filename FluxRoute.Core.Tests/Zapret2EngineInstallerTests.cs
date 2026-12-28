@@ -88,7 +88,7 @@ public sealed class Zapret2EngineInstallerTests
     }
 
     [Fact]
-    public void IsPinnedInstall_RequiresAllCriticalRuntimeFileHashesToMatch()
+    public void IsPinnedInstall_DoesNotTrustSelfDeclaredHashesForNonPinnedRuntimeFiles()
     {
         using var sandbox = new TemporaryDirectory();
         var runtimeFiles = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -114,7 +114,9 @@ public sealed class Zapret2EngineInstallerTests
             Path.Combine(sandbox.Path, "fluxroute-zapret2-bundle.json"),
             System.Text.Json.JsonSerializer.Serialize(manifest));
 
-        Assert.True(Zapret2EngineInstaller.IsPinnedInstall(sandbox.Path));
+        // The manifest is self-consistent, but its files are not the exact files from the pinned
+        // upstream Git commit. A writable manifest must not be able to bless replacement binaries.
+        Assert.False(Zapret2EngineInstaller.IsPinnedInstall(sandbox.Path));
 
         File.WriteAllText(Path.Combine(sandbox.Path, "winws2.exe"), "modified executable");
 
