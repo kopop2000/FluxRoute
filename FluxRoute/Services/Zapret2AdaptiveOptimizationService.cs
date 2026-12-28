@@ -1153,7 +1153,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             Recipe = recipe,
             Metrics = metrics,
             Score = score,
-            IsVideoVerified = successes > 0,
+            IsVideoVerified = HasStrictMajority(successes, trials.Count),
             Repetitions = trials.Count,
             SuccessfulRepetitions = successes,
             Stability = stability
@@ -1178,7 +1178,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             YoutubePageBytes = (long)Median(trials.Select(item => (double?)item.YoutubePageBytes)).GetValueOrDefault(),
             VideoMetadataSucceeded = HasStrictMajority(
                 trials.Count(item => item.VideoMetadataSucceeded), trials.Count),
-            VideoSegmentSucceeded = successful.Length > 0,
+            VideoSegmentSucceeded = HasStrictMajority(successful.Length, trials.Count),
             VideoSegmentHttpStatus = Mode(trials.Select(item => item.VideoSegmentHttpStatus)),
             VideoSegmentBytes = (long)Median(preferred.Select(item => (double?)item.VideoSegmentBytes)).GetValueOrDefault(),
             VideoSegmentDurationMilliseconds = Median(preferred.Select(item => item.VideoSegmentDurationMilliseconds)),
