@@ -7,6 +7,9 @@ namespace FluxRoute.Core.Services;
 /// <summary>Ограниченный адаптер процесса winws2 без зависимости UI от System.Diagnostics.</summary>
 public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 {
+    private static readonly string[] ConflictingProcessNames =
+        ["winws", "nfqws2", "nfqws", "goodbyedpi"];
+
     private readonly ILogger<Zapret2ProcessHost> _logger;
     private readonly Func<string, Process[]> _getProcessesByName;
     private readonly Dictionary<int, OwnedProcessIdentity> _ownedProcesses = [];
@@ -130,6 +133,10 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 
             if (snapshot.IsRunning)
                 return new(false, "Процесс winws2 уже запущен.");
+
+            var conflictingProcess = FindConflictingProcess();
+            if (conflictingProcess is not null)
+                return new(false, conflictingProcess);
 
             ct.ThrowIfCancellationRequested();
             var process = await Task.Run(() =>
@@ -273,6 +280,55 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
             if (gateAcquired)
                 _operationGate.Release();
         }
+    }
+
+    private string? FindConflictingProcess()
+    {
+        foreach (var processName in ConflictingProcessNames)
+        {
+            Process[] processes;
+            try
+            {
+                processes = _getProcessesByName(processName);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _logger.LogWarning(exception,
+                    "Не удалось проверить конфликтующий процесс {ProcessName}; запуск winws2 запрещён.",
+                    processName);
+                return $"Не удалось безопасно проверить процессы {processName}. Запуск winws2 запрещён.";
+            }
+
+            try
+            {
+                var processIds = new List<int>(processes.Length);
+                foreach (var process in processes)
+                {
+                    try
+                    {
+                        if (!process.HasExited)
+                            processIds.Add(process.Id);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        _logger.LogWarning(exception,
+                            "Не удалось проверить процесс {ProcessName}; запуск winws2 запрещён.",
+                            processName);
+                        return $"Невозможно безопасно проверить процесс {processName}. Запуск winws2 запрещён.";
+                    }
+                }
+
+                if (processIds.Count > 0)
+                    return $"Обнаружен конфликтующий DPI-процесс {processName} (PID: {string.Join(", ", processIds)}). Сначала остановите его.";
+            }
+            finally
+            {
+                foreach (var process in processes)
+                    process.Dispose();
+            }
+        }
+
+        return null;
     }
 
     private async Task<OwnedProcessStopResult> StopOwnedProcessAsync(
