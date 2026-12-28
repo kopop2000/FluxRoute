@@ -91,7 +91,6 @@ public sealed record AdaptiveOptimizationOptions
     public int MaximumParameterMutationsPerFinalist { get; init; } = 8;
     public int SourcePortCount { get; init; } = 32;
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(12);
-    public bool RequireVideoSegment { get; init; } = true;
 }
 
 public sealed record AdaptiveOptimizationSnapshot
