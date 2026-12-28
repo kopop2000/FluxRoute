@@ -68,8 +68,7 @@ public sealed class Zapret2EngineInstaller : IDisposable
             // Всегда устанавливаем закреплённую версию в пользовательский каталог.
             // Совместимые старые папки приложения остаются нетронутыми как запасной вариант.
             var targetDirectory = InstallDirectory;
-            if (Zapret2EngineLocator.IsCompatibleEngineDirectory(targetDirectory)
-                && IsPinnedInstall(targetDirectory))
+            if (IsPinnedInstall(targetDirectory))
             {
                 return new Zapret2EngineInstallResult(
                     true,
