@@ -318,6 +318,13 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
             await _operationGate.WaitAsync(ct).ConfigureAwait(false);
             gateAcquired = true;
 
+            // First take a fresh snapshot so a process left behind by a previous
+            // FluxRoute instance can be adopted by exact engine path before we capture
+            // the list of handles to stop.
+            var beforeStop = Snapshot();
+            if (!beforeStop.IsKnown)
+                return new(false, beforeStop.Detail);
+
             OwnedProcessIdentity[] ownedProcesses;
             lock (_ownershipGate)
                 ownedProcesses = _ownedProcesses.Values.ToArray();
