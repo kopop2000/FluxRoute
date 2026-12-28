@@ -1626,7 +1626,7 @@ public partial class MainViewModel : ObservableObject
         _zapret2DiagnosticsService = zapret2DiagnosticsService;
         _zapret2RecoveryService = zapret2RecoveryService;
         InitializeYoutubeTelemetry(youtubePlaybackTelemetryStore);
-        InitializeYouTubeLab(youtubeLabService);
+        InitializeYouTubeLab(youtubeLabService, zapret2EngineInstaller);
 
         if (_antivirusExclusion is not null)
             _ = InitializeAntivirusExclusionAsync();
