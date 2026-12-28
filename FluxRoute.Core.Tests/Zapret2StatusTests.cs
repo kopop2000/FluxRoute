@@ -40,6 +40,17 @@ public sealed class Zapret2StatusTests
     }
 
     [Fact]
+    public void Evaluator_UnknownProcessState_ReturnsError()
+    {
+        var status = ProtectionStatusEvaluator.Evaluate(HealthyInput() with
+        {
+            Winws2StateKnown = false
+        });
+
+        Assert.Equal(ProtectionStatus.Error, status);
+    }
+
+    [Fact]
     public void Evaluator_ProcessFailure_ReturnsError()
     {
         var status = ProtectionStatusEvaluator.Evaluate(HealthyInput() with { Winws2Running = false });
@@ -73,6 +84,22 @@ public sealed class Zapret2StatusTests
         Assert.False(result.Success);
         Assert.Equal(ProtectionStatus.Error, service.Current.Status);
         Assert.Contains("завершился", service.Current.DiagnosticMessage);
+    }
+
+    [Fact]
+    public async Task StatusService_StopFailure_PublishesError()
+    {
+        var host = new Mock<IZapret2ProcessHost>();
+        host.Setup(x => x.StopAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Zapret2OperationResult(false, "Внешний winws2 оставлен без изменений."));
+        var service = CreateService(host);
+        service.PublishOperationStatus(ProtectionStatus.Healthy, "Работает.");
+
+        var result = await service.StopAsync();
+
+        Assert.False(result.Success);
+        Assert.Equal(ProtectionStatus.Error, service.Current.Status);
+        Assert.Contains("Внешний winws2", service.Current.DiagnosticMessage, StringComparison.Ordinal);
     }
 
     [Fact]
