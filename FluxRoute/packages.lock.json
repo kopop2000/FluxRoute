@@ -276,7 +276,7 @@
         }
       },
       "Microsoft.Extensions.Http": {
-        "type": "Transitive",
+        "type": "Direct",
         "resolved": "10.0.8",
         "contentHash": "/9LU/KWJOrtZJB9ymPjcARDyjp679BvBA/aSncv2Kt84WlSKz767HtxHg8EFsu8n21BMLZi+5XxlkKbLwfn4iA==",
         "dependencies": {
@@ -286,7 +286,8 @@
           "Microsoft.Extensions.Logging": "10.0.8",
           "Microsoft.Extensions.Logging.Abstractions": "10.0.8",
           "Microsoft.Extensions.Options": "10.0.8"
-        }
+        },
+        "requested": "[10.0.8, )"
       },
       "Microsoft.Extensions.Http.Diagnostics": {
         "type": "Transitive",
