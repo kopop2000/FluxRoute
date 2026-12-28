@@ -371,6 +371,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(Zapret2TrafficText));
         OnPropertyChanged(nameof(Zapret2LastCheckText));
         NotifyEngineSummaryProperties();
+        NotifyYouTubeLabAvailability();
     }
 
     public void DisposeZapret2Status()
