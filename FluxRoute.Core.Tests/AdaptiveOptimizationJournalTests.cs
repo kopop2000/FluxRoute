@@ -16,12 +16,12 @@ public sealed class AdaptiveOptimizationJournalTests
     }
 
     [Fact]
-    public void Create_AcceptsGeneratedRunIdFormat()
+    public async Task Create_AcceptsGeneratedRunIdFormat()
     {
         var runId = DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss")
             + "_" + Guid.NewGuid().ToString("N")[..8];
 
-        using var journal = AdaptiveOptimizationJournal.Create(runId);
+        await using var journal = AdaptiveOptimizationJournal.Create(runId);
 
         Assert.EndsWith(Path.Combine("adaptive-logs", runId), journal.DirectoryPath, StringComparison.OrdinalIgnoreCase);
         Assert.True(File.Exists(journal.TextLogPath));
