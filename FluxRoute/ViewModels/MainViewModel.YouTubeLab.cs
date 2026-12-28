@@ -177,6 +177,9 @@ public partial class MainViewModel
                 .ConfigureAwait(true);
             _youtubeLabEngineInstallPercent = 100;
             _youtubeLabEngineInstallMessage = result.Message;
+            if (result.Success && IsZapret2Selected)
+                InitializeZapret2Profiles();
+
             Logs.Add("[YouTube Lab] " + result.Message);
             AddToRecentLogs(result.Success
                 ? "✅ Комплект Zapret2 готов"
