@@ -45,6 +45,7 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         {
             Status = status,
             Winws2Running = input.Winws2Running,
+            Winws2StateKnown = input.Winws2StateKnown,
             WinDivertAvailable = input.WinDivertAvailable,
             ProfileLoaded = input.ProfileLoaded,
             StrategyActive = input.StrategyActive,
