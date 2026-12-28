@@ -226,6 +226,40 @@ public sealed class Zapret2StatusTests
     }
 
     [Fact]
+    public async Task RecoveryService_FallbackStopFailure_DoesNotStartFallback()
+    {
+        var host = new Mock<IZapret2ProcessHost>();
+        var status = new Mock<IZapret2StatusService>();
+        host.SetupSequence(x => x.StopAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Zapret2OperationResult(true, "Первичная остановка прошла."))
+            .ReturnsAsync(new Zapret2OperationResult(false, "Внешний winws2 не остановлен."));
+        host.Setup(x => x.StartAsync(It.IsAny<Zapret2StartRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Zapret2OperationResult(true, "Основной профиль запущен.", 17));
+
+        var service = new Zapret2RecoveryService(
+            host.Object,
+            status.Object,
+            new Mock<ILogger<Zapret2RecoveryService>>().Object);
+
+        var result = await service.RecoverAsync(
+            new Zapret2RepairRequest(
+                CreateStartRequest(),
+                new Zapret2StartRequest("fallback.exe", ".", [], "fallback"),
+                AllowFallback: true,
+                RestartDelay: TimeSpan.Zero),
+            _ => Task.FromResult(Zapret2StatusSnapshot.Stopped("Проверка активного профиля не прошла.")));
+
+        Assert.False(result.Success);
+        Assert.Contains("Внешний winws2", result.Message, StringComparison.Ordinal);
+        host.Verify(x => x.StartAsync(
+            It.Is<Zapret2StartRequest>(request => request.ActiveProfile == "fallback"),
+            It.IsAny<CancellationToken>()), Times.Never);
+        status.Verify(
+            x => x.PublishOperationStatus(ProtectionStatus.Error, It.IsAny<string>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task RecoveryService_SafeSequence_PublishesRepairingAndStopsBeforeStart()
     {
         var host = new Mock<IZapret2ProcessHost>();
