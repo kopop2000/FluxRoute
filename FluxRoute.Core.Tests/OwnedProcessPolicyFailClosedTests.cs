@@ -42,6 +42,34 @@ public sealed class OwnedProcessPolicyFailClosedTests
     }
 
     [Fact]
+    public void MatchesProcessIdentity_RequiresPidPathAndStartTimeToMatch()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var processPath = ProcessPathResolver.Resolve(process.Id);
+        Assert.False(string.IsNullOrWhiteSpace(processPath));
+
+        var identity = new EngineProcessInfo(
+            process.Id,
+            process.ProcessName,
+            processPath,
+            process.StartTime.ToUniversalTime().Ticks);
+
+        Assert.True(OwnedProcessPolicy.MatchesProcessIdentity(identity, process));
+
+        var reusedPidIdentity = identity with
+        {
+            StartTimeUtcTicks = identity.StartTimeUtcTicks!.Value + 1
+        };
+        Assert.False(OwnedProcessPolicy.MatchesProcessIdentity(reusedPidIdentity, process));
+
+        var foreignPathIdentity = identity with
+        {
+            ExecutablePath = Path.Combine(Path.GetTempPath(), "another-process.exe")
+        };
+        Assert.False(OwnedProcessPolicy.MatchesProcessIdentity(foreignPathIdentity, process));
+    }
+
+    [Fact]
     public void ClassifyOwnership_DoesNotClaimForeignEngineProcess()
     {
         using var sandbox = new TemporaryDirectory();
