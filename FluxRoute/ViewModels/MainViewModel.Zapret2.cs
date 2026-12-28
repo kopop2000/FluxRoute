@@ -271,25 +271,17 @@ public partial class MainViewModel
 
     /// <summary>Каталоги движка zapret2 (engine2, engine/zapret2, engine).</summary>
     private IReadOnlyList<string> GetZapret2EngineDirectories() =>
-    [
-        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine2"),
-        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "zapret2"),
-        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine")
-    ];
+        Zapret2EngineLocator.GetSearchDirectories(AppDomain.CurrentDomain.BaseDirectory);
 
-    private string GetZapret2EngineDirectory()
+    private string GetZapret2EngineDirectory() =>
+        Zapret2EngineLocator.FindEngineDirectory(AppDomain.CurrentDomain.BaseDirectory)
+        ?? Zapret2EngineLocator.GetInstallDirectory();
+
+    private string GetZapret2ExecutablePath()
     {
-        var candidates = new[]
-        {
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine2"),
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "zapret2"),
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine")
-        };
-
-        return candidates.FirstOrDefault(path =>
-            File.Exists(Path.Combine(path, "bin", "winws2.exe"))
-            || Directory.Exists(path))
-            ?? candidates[0];
+        var directory = GetZapret2EngineDirectory();
+        return Zapret2EngineLocator.FindExecutablePath(directory)
+            ?? Path.Combine(directory, "winws2.exe");
     }
 
     private void InitializeZapret2Profiles()
