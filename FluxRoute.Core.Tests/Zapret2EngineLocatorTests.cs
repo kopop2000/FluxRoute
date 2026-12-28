@@ -55,6 +55,33 @@ public sealed class Zapret2EngineLocatorTests
     }
 
     [Fact]
+    public void RejectsPinnedRuntimeWhenManifestIsPresentButFilesAreNotFromPinnedCommit()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var engine = Path.Combine(sandbox.Path, "engine2");
+        CreateValidEngine(engine);
+
+        var manifest = new
+        {
+            schema = "fluxroute.zapret2.bundle.v1",
+            repository = "bol-van/zapret-win-bundle",
+            commit = "6eb463a6758fb48cd101bc55dfd057e6e9d98af1",
+            archiveUrl = "https://codeload.github.com/bol-van/zapret-win-bundle/zip/6eb463a6758fb48cd101bc55dfd057e6e9d98af1",
+            archiveSha256 = "5f828239310fed0da587bc09eaa22742615b2a85cf41f55ff28128e22231c6de",
+            archiveBytes = 19_522_338L,
+            runtimeFiles = Zapret2EngineInstaller.RequiredRuntimeFiles.ToDictionary(
+                relativePath => relativePath,
+                relativePath => new string('a', 64))
+        };
+
+        File.WriteAllText(
+            Path.Combine(engine, "fluxroute-zapret2-bundle.json"),
+            System.Text.Json.JsonSerializer.Serialize(manifest));
+
+        Assert.False(Zapret2EngineLocator.IsCompatibleEngineDirectory(engine));
+    }
+
+    [Fact]
     public void RejectsIncompleteZapret2Bundle()
     {
         using var sandbox = new TemporaryDirectory();
