@@ -275,20 +275,25 @@ public partial class MainViewModel
 
     private bool CanCancelYouTubeLabEngineInstall() => YouTubeLabCanCancelEngineInstall;
 
+    private void NotifyYouTubeLabAvailability()
+    {
+        OnPropertyChanged(nameof(YouTubeLabCanInstallEngine));
+        OnPropertyChanged(nameof(YouTubeLabCanStart));
+        OnPropertyChanged(nameof(YouTubeLabCanApply));
+        InstallZapret2EngineCommand.NotifyCanExecuteChanged();
+        StartYouTubeLabCommand.NotifyCanExecuteChanged();
+        ApplyYouTubeLabBestCommand.NotifyCanExecuteChanged();
+    }
+
     private void NotifyYouTubeLabEngineInstallState()
     {
         OnPropertyChanged(nameof(YouTubeLabEngineInstalled));
         OnPropertyChanged(nameof(YouTubeLabEngineStatusText));
         OnPropertyChanged(nameof(YouTubeLabEngineInstallProgressText));
         OnPropertyChanged(nameof(YouTubeLabEngineInstallProgressValue));
-        OnPropertyChanged(nameof(YouTubeLabCanInstallEngine));
+        NotifyYouTubeLabAvailability();
         OnPropertyChanged(nameof(YouTubeLabCanCancelEngineInstall));
-        OnPropertyChanged(nameof(YouTubeLabCanStart));
-        OnPropertyChanged(nameof(YouTubeLabCanApply));
-        InstallZapret2EngineCommand.NotifyCanExecuteChanged();
         CancelZapret2EngineInstallCommand.NotifyCanExecuteChanged();
-        StartYouTubeLabCommand.NotifyCanExecuteChanged();
-        ApplyYouTubeLabBestCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanApplyYouTubeLabBest() => YouTubeLabCanApply;
