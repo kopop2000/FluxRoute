@@ -93,7 +93,6 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(YouTubeLabProgressValue));
             OnPropertyChanged(nameof(YouTubeLabBestScoreText));
             OnPropertyChanged(nameof(YouTubeLabBestRecipeText));
-            OnPropertyChanged(nameof(YouTubeLabCanApply));
             OnPropertyChanged(nameof(YouTubeLabResultText));
             OnPropertyChanged(nameof(YouTubeLabLogPath));
             OnPropertyChanged(nameof(YouTubeLabResultDirectory));
