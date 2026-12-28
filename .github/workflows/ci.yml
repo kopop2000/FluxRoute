@@ -28,10 +28,19 @@ jobs:
       - name: Test release scripts
         run: python -m unittest discover -s .github/scripts
 
-      - name: Set up .NET 10
+      - name: Set up pinned .NET SDK
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
+
+      - name: Verify pinned SDK
+        shell: pwsh
+        run: |
+          $expected = (Get-Content -LiteralPath .\global.json -Raw | ConvertFrom-Json).sdk.version
+          $actual = dotnet --version
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $expected) {
+            throw "SDK mismatch: expected $expected, got $actual."
+          }
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
