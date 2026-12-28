@@ -34,10 +34,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<!-- ═══ Ревью 3: публичный GPG-ключ релизов нужен для проверки подписи манифеста ═══ -->
-		<None Include="..\GPG-by-klondike0x.asc" Link="GPG-by-klondike0x.asc">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
+		<!-- Не включаем ключ оригинального проекта в форк. Собственный ключ
+		     GPG-by-kopop2000.asc можно добавить отдельно после настройки подписанных релизов. -->
 		<EmbeddedResource Include="Resources\FluxRoute.ico" LogicalName="FluxRoute.ico" />
 		<Resource Include="Resources\FluxRoute.png" />
 	</ItemGroup>
