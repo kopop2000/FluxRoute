@@ -62,6 +62,61 @@ public sealed class Zapret2ProcessHostTests
     }
 
     [Fact]
+    public async Task StopAsync_AdoptsAndStopsOrphanedProcessFromKnownEnginePath()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var commandProcessor = Path.Combine(systemDirectory, "cmd.exe");
+        if (!File.Exists(commandProcessor))
+            return;
+
+        using var sandbox = new TemporaryDirectory();
+        using var child = Process.Start(new ProcessStartInfo
+        {
+            FileName = commandProcessor,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            ArgumentList =
+            {
+                "/c",
+                "timeout /t 30 /nobreak >nul"
+            }
+        });
+
+        Assert.NotNull(child);
+        var childId = child.Id;
+        var childPath = ProcessPathResolver.Resolve(childId);
+        Assert.False(string.IsNullOrWhiteSpace(childPath));
+
+        using var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            name => string.Equals(name, "winws2", StringComparison.OrdinalIgnoreCase)
+                && !child.HasExited
+                    ? [Process.GetProcessById(childId)]
+                    : Array.Empty<Process>(),
+            ProcessPathResolver.Resolve,
+            () => [childPath!]);
+
+        try
+        {
+            var result = await host.StopAsync();
+
+            Assert.True(result.Success, result.Message);
+            Assert.True(child.WaitForExit(5000));
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+                child.WaitForExit(5000);
+            }
+        }
+    }
+
+    [Fact]
     public void Snapshot_ReturnsUnknownState_WhenWindowsProcessEnumerationFails()
     {
         using var host = new Zapret2ProcessHost(
