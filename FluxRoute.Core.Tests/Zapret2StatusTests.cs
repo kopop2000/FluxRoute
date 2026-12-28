@@ -137,6 +137,28 @@ public sealed class Zapret2StatusTests
     }
 
     [Fact]
+    public async Task StatusService_RepairStopFailure_PublishesErrorAndDoesNotStartFallback()
+    {
+        var host = new Mock<IZapret2ProcessHost>();
+        host.Setup(x => x.StopAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Zapret2OperationResult(false, "Внешний winws2 не остановлен."));
+        var service = CreateService(host);
+
+        var result = await service.RepairAsync(
+            new Zapret2RepairRequest(
+                CreateStartRequest(),
+                new Zapret2StartRequest("fallback.exe", ".", [], "fallback"),
+                AllowFallback: true,
+                RestartDelay: TimeSpan.Zero),
+            _ => Task.FromResult(HealthySnapshot()));
+
+        Assert.False(result.Success);
+        Assert.Equal(ProtectionStatus.Error, service.Current.Status);
+        Assert.Contains("Внешний winws2", service.Current.DiagnosticMessage, StringComparison.Ordinal);
+        host.Verify(x => x.StartAsync(It.IsAny<Zapret2StartRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task StatusService_RepairFailure_DoesNotSwitchProfileWithoutFallbackPermission()
     {
         var host = new Mock<IZapret2ProcessHost>();
