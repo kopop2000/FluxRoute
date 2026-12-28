@@ -216,6 +216,20 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
                     ForgetOwnedProcess(identity.ProcessId);
             }
 
+            var remaining = Snapshot();
+            if (!remaining.IsKnown)
+                return new(false, remaining.Detail);
+
+            if (remaining.IsRunning)
+            {
+                const string message =
+                    "В системе остаётся запущенный winws2, который не принадлежит текущему экземпляру FluxRoute. Чужой процесс оставлен без изменений.";
+                _logger.LogWarning(
+                    "Остановка winws2 завершена без вмешательства во внешний процесс. PID: {ProcessIds}",
+                    remaining.ProcessIds);
+                return new(false, message);
+            }
+
             _logger.LogInformation("Остановлено собственных процессов winws2: {Count}.", stopped);
             return new(
                 true,
