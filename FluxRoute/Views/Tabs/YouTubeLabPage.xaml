@@ -44,6 +44,28 @@
 
             <Border Style="{StaticResource LabCard}">
                 <StackPanel>
+                    <TextBlock Text="ДВИЖОК ZAPRET2" Style="{StaticResource LabLabel}" />
+                    <TextBlock Text="{Binding YouTubeLabEngineStatusText}"
+                               Style="{StaticResource LabValue}" Margin="0,6,0,8" />
+                    <ProgressBar Height="6" Minimum="0" Maximum="100"
+                                 Value="{Binding YouTubeLabEngineInstallProgressValue}"
+                                 Background="#1B263A" Foreground="#4D8DFF" BorderThickness="0"
+                                 Visibility="{Binding YouTubeLabCanInstallEngine, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBlock Text="{Binding YouTubeLabEngineInstallProgressText}"
+                               Foreground="#7E8DA5" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,8" />
+                    <WrapPanel>
+                        <Button Content="Установить / проверить официальный Zapret2"
+                                Style="{StaticResource LabButton}"
+                                Command="{Binding InstallZapret2EngineCommand}"
+                                IsEnabled="{Binding YouTubeLabCanInstallEngine}" />
+                    </WrapPanel>
+                    <TextBlock Text="Скачивается закреплённый официальный Windows-bundle Bol-Van. Архив проверяется по SHA-256 и устанавливается отдельно от старого engine/ (Zapret1)."
+                               Foreground="#7E8DA5" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource LabCard}">
+                <StackPanel>
                     <TextBlock Text="ПОДБОР СТРАТЕГИИ" Style="{StaticResource LabLabel}" />
                     <TextBlock Text="{Binding YouTubeLabStatus.PhaseText}"
                                Foreground="#55AAFF" FontSize="13" FontWeight="SemiBold" Margin="0,6,0,0" />
