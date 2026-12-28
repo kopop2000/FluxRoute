@@ -1596,7 +1596,8 @@ public partial class MainViewModel : ObservableObject
         IZapret2RecoveryService? zapret2RecoveryService = null,
         IWinDivertStateInspector winDivertStateInspector = null!,
         IYoutubePlaybackTelemetryStore? youtubePlaybackTelemetryStore = null,
-        IZapret2AdaptiveOptimizationService? youtubeLabService = null)
+        IZapret2AdaptiveOptimizationService? youtubeLabService = null,
+        Zapret2EngineInstaller? zapret2EngineInstaller = null)
     {
         // ═══ Ревью 3: обе зависимости обязательны и приходят из DI (см. App.ConfigureApplicationServices). ═══
         _winDivertInspector = winDivertStateInspector;
