@@ -29,11 +29,13 @@ public static class Zapret2EngineLocator
             ? AppContext.BaseDirectory
             : applicationBaseDirectory;
 
+        // Prefer the pinned per-user runtime installed by FluxRoute. Older app-local
+        // engine folders remain fallback candidates and are never modified by the installer.
         var candidates = new[]
         {
+            GetInstallDirectory(localAppDataRoot),
             Path.Combine(appBase, "engine2"),
-            Path.Combine(appBase, "engine", "zapret2"),
-            GetInstallDirectory(localAppDataRoot)
+            Path.Combine(appBase, "engine", "zapret2")
         };
 
         return candidates
