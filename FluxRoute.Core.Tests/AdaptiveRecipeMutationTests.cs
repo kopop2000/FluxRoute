@@ -35,6 +35,42 @@ public sealed class AdaptiveRecipeMutationTests
     }
 
     [Fact]
+    public void GenerateMutations_OnlyChangesSequenceOverlapForSupportedHandlers()
+    {
+        var recipe = new Zapret2AdaptiveRecipe
+        {
+            Number = 3,
+            Name = "multi action",
+            Arguments =
+            [
+                "--lua-desync=fake:blob=fake_default_tls:seqovl=128",
+                "--lua-desync=multidisorder:pos=2,midsld:seqovl=1"
+            ]
+        };
+
+        var mutations = Zapret2RecipeMutationGenerator.Generate(recipe, 20).ToList();
+
+        Assert.DoesNotContain(mutations, mutation =>
+            mutation.Arguments[0].Contains(":seqovl=", StringComparison.Ordinal));
+        Assert.Contains(mutations, mutation =>
+            mutation.Arguments[1].Contains(":seqovl=128", StringComparison.Ordinal)
+            && mutation.MutationDescription?.StartsWith("multidisorder.seqovl=128", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public void GenerateMutations_OnlyChangesRepeatsForSupportedHandlers()
+    {
+        var recipe = new Zapret2AdaptiveRecipe
+        {
+            Number = 4,
+            Name = "unsupported handler",
+            Arguments = ["--lua-desync=unknown_handler:repeats=1"]
+        };
+
+        Assert.Empty(Zapret2RecipeMutationGenerator.Generate(recipe, 20));
+    }
+
+    [Fact]
     public void GenerateMutations_DoesNotInventParameters()
     {
         var recipe = new Zapret2AdaptiveRecipe
