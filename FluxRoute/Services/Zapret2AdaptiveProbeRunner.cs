@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -651,6 +652,17 @@ throw 'Параметр TCP timestamps недоступен.'
             throw new FileNotFoundException(
                 "Для выбранного рецепта нужен Lua guard Igareck ActualTLS; файл отсутствует в поставке.",
                 guardPath);
+        }
+
+        const string expectedGuardSha256 =
+            "314f436bdd9a0e93a857452019f0d2ddd8a40a43deec42a9357f6a9f35c96e9e";
+        var actualGuardSha256 = SHA256.HashData(File.ReadAllBytes(guardPath));
+        if (!CryptographicOperations.FixedTimeEquals(
+            actualGuardSha256,
+            Convert.FromHexString(expectedGuardSha256)))
+        {
+            throw new InvalidDataException(
+                "SHA-256 Lua guard Igareck ActualTLS не совпадает с закреплённой версией. Рецепт отклонён.");
         }
 
         arguments.Add("--lua-init=@" + guardPath);
