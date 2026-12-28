@@ -149,6 +149,12 @@ public sealed class Zapret2EngineInstaller : IDisposable
                     JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }),
                     cancellationToken).ConfigureAwait(false);
 
+                if (!Zapret2EngineLocator.IsPinnedInstall(stagingDirectory))
+                {
+                    throw new InvalidDataException(
+                        "Распакованный Windows-runtime не прошёл проверку SHA-256 и Git blob ID закреплённых файлов. Предыдущий комплект не изменён.");
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
                 EnsureNoWinws2Processes();
 
