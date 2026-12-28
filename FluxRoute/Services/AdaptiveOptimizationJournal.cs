@@ -41,6 +41,14 @@ public sealed class AdaptiveOptimizationJournal : IAsyncDisposable
 
     public static AdaptiveOptimizationJournal Create(string runId)
     {
+        if (string.IsNullOrWhiteSpace(runId)
+            || runId.Any(character =>
+                !char.IsAsciiLetterOrDigit(character)
+                && character is not '_' and not '-'))
+        {
+            throw new ArgumentException("Идентификатор запуска содержит недопустимые символы.", nameof(runId));
+        }
+
         var root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "FluxRoute",
