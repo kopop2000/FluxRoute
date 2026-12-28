@@ -1558,8 +1558,6 @@ public partial class MainViewModel : ObservableObject
     public string UpdateStatus => Updates.UpdateStatus;
     public string CurrentEngineVersion => Updates.CurrentEngineVersion;
     public bool IsUpdating => Updates.IsUpdating;
-    public bool IsDownloadingEngine => Updates.IsDownloadingEngine;
-    public string EngineDownloadStatus => Updates.EngineDownloadStatus;
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ITaskSchedulerService _taskScheduler;

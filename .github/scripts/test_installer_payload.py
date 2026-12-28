@@ -98,6 +98,8 @@ class InstallerPayloadContractTests(unittest.TestCase):
     def test_missing_legacy_engine_never_triggers_flowseal_download_on_startup(self) -> None:
         self.assertNotIn("AutoDownloadEngineAsync", self.main_view_model_text)
         self.assertNotIn("AutoDownloadEngineAsync", self.updates_view_model_text)
+        self.assertNotIn("IsDownloadingEngine", self.main_view_model_text)
+        self.assertNotIn("EngineDownloadStatus", self.main_view_model_text)
         self.assertIn("if (Updates.HasLegacyEngine)", self.main_view_model_text)
         self.assertIn("if (!_getAutoUpdateEnabled() || !HasLegacyEngine) return;", self.updates_view_model_text)
         self.assertIn("YouTube Adaptive Lab", self.main_view_model_text)
