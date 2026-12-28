@@ -255,6 +255,12 @@ public sealed class Zapret2StatusTests
             .ReturnsAsync(new Zapret2OperationResult(false, "Внешний winws2 не остановлен."));
         host.Setup(x => x.StartAsync(It.IsAny<Zapret2StartRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Zapret2OperationResult(true, "Основной профиль запущен.", 17));
+        host.Setup(x => x.Snapshot())
+            .Returns(new Zapret2ProcessSnapshot(
+                false,
+                Array.Empty<int>(),
+                "Невозможно безопасно проверить процессы winws2.",
+                IsKnown: false));
 
         var service = new Zapret2RecoveryService(
             host.Object,
@@ -276,6 +282,9 @@ public sealed class Zapret2StatusTests
             It.IsAny<CancellationToken>()), Times.Never);
         status.Verify(
             x => x.PublishOperationStatus(ProtectionStatus.Error, It.IsAny<string>()),
+            Times.Once);
+        status.Verify(
+            x => x.PublishProcessSnapshot(It.Is<Zapret2ProcessSnapshot>(snapshot => !snapshot.IsKnown)),
             Times.Once);
     }
 
