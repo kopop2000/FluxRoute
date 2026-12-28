@@ -162,8 +162,8 @@
 
             // Resource Timing может скрывать размеры cross-origin ресурсов без Timing-Allow-Origin.
             // Нулевые значения не трактуем как нулевой трафик: в таком случае поле останется null.
-            // Prefer encoded body bytes. transferSize is used only as a fallback and may include
-            // response headers. A hidden cross-origin size remains unknown (null), never zero.
+            // В первую очередь используем размер тела. transferSize оставляем запасным вариантом:
+            // он может включать заголовки. Скрытый cross-origin размер остаётся null, а не нулём.
             const visibleBytes = entry.encodedBodySize > 0
                 ? entry.encodedBodySize
                 : entry.transferSize > 0
