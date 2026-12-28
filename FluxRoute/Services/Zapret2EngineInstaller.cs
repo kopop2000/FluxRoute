@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Extensions.Http;
 using FluxRoute.Core.Services;
 using Microsoft.Extensions.Logging;
 
