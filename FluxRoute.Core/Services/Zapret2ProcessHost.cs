@@ -12,6 +12,8 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 
     private readonly ILogger<Zapret2ProcessHost> _logger;
     private readonly Func<string, Process[]> _getProcessesByName;
+    private readonly Func<int, string?> _processPathResolver;
+    private readonly Func<IReadOnlyList<string>> _getKnownEngineExecutables;
     private readonly Dictionary<int, OwnedProcessIdentity> _ownedProcesses = [];
     private readonly object _ownershipGate = new();
     private readonly SemaphoreSlim _operationGate = new(1, 1);
@@ -25,9 +27,24 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
     internal Zapret2ProcessHost(
         ILogger<Zapret2ProcessHost> logger,
         Func<string, Process[]> getProcessesByName)
+        : this(
+            logger,
+            getProcessesByName,
+            ProcessPathResolver.Resolve,
+            GetKnownEngineExecutables)
+    {
+    }
+
+    internal Zapret2ProcessHost(
+        ILogger<Zapret2ProcessHost> logger,
+        Func<string, Process[]> getProcessesByName,
+        Func<int, string?> processPathResolver,
+        Func<IReadOnlyList<string>> getKnownEngineExecutables)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _getProcessesByName = getProcessesByName ?? throw new ArgumentNullException(nameof(getProcessesByName));
+        _processPathResolver = processPathResolver ?? throw new ArgumentNullException(nameof(processPathResolver));
+        _getKnownEngineExecutables = getKnownEngineExecutables ?? throw new ArgumentNullException(nameof(getKnownEngineExecutables));
     }
 
     public Zapret2ProcessSnapshot Snapshot()
@@ -37,25 +54,85 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
         {
             processes = _getProcessesByName("winws2");
             var ids = new List<int>(processes.Length);
+            var retainedHandles = new HashSet<Process>();
+
+            // Точный список исполняемых файлов текущей установки. Совпадения по имени
+            // процесса или по части пути недостаточно для принятия чужого PID под управление.
+            var knownEngineExecutables = _getKnownEngineExecutables()
+                .Select(Path.GetFullPath)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             foreach (var process in processes)
             {
                 try
                 {
-                    if (!process.HasExited)
-                        ids.Add(process.Id);
+                    if (process.HasExited)
+                        continue;
+
+                    var processId = process.Id;
+                    ids.Add(processId);
+                    var startTimeUtcTicks = TryGetStartTimeUtcTicks(process);
+                    var existingIdentity = GetLiveOwnedIdentity(processId);
+
+                    if (existingIdentity is not null)
+                    {
+                        // Уже удерживаем точный Process handle из Process.Start или
+                        // предыдущего снимка. Не заменяем его новым handle по одному PID.
+                        continue;
+                    }
+
+                    string? executablePath;
+                    try
+                    {
+                        executablePath = _processPathResolver(processId);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        _logger.LogDebug(exception,
+                            "Не удалось получить путь winws2 PID {ProcessId}; процесс останется внешним/неподтверждённым.",
+                            processId);
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(executablePath)
+                        || !knownEngineExecutables.Contains(Path.GetFullPath(executablePath)))
+                    {
+                        continue;
+                    }
+
+                    // Восстанавливаем владение после аварийного закрытия FluxRoute только
+                    // для exe по точному пути одной из папок движка этого приложения.
+                    var adopted = new OwnedProcessIdentity(
+                        processId,
+                        Path.GetFullPath(executablePath),
+                        startTimeUtcTicks,
+                        process);
+
+                    lock (_ownershipGate)
+                    {
+                        if (_ownedProcesses.TryGetValue(processId, out var current)
+                            && !current.ProcessHandle.HasExited)
+                        {
+                            continue;
+                        }
+
+                        if (_ownedProcesses.Remove(processId, out var stale))
+                            stale.ProcessHandle.Dispose();
+
+                        _ownedProcesses[processId] = adopted;
+                        retainedHandles.Add(process);
+                    }
                 }
-                catch (ArgumentException)
+                catch (Exception exception) when (
+                    exception is ArgumentException or InvalidOperationException
+                        or System.ComponentModel.Win32Exception or NotSupportedException)
                 {
-                    // Процесс успел завершиться после перечисления.
-                }
-                catch (InvalidOperationException)
-                {
-                    // Процесс успел завершиться между проверкой и чтением PID.
+                    // Процесс завершился или его метаданные недоступны; не принимаем его под владение.
                 }
                 finally
                 {
-                    process.Dispose();
+                    if (!retainedHandles.Contains(process))
+                        process.Dispose();
                 }
             }
 
@@ -279,6 +356,48 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
         {
             if (gateAcquired)
                 _operationGate.Release();
+        }
+    }
+
+    private static IReadOnlyList<string> GetKnownEngineExecutables()
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var directory in Zapret2EngineLocator.GetSearchDirectories())
+        {
+            var executable = Zapret2EngineLocator.FindExecutablePath(directory);
+            if (!string.IsNullOrWhiteSpace(executable))
+                result.Add(Path.GetFullPath(executable));
+        }
+
+        return result.ToArray();
+    }
+
+    private OwnedProcessIdentity? GetLiveOwnedIdentity(int processId)
+    {
+        lock (_ownershipGate)
+        {
+            if (!_ownedProcesses.TryGetValue(processId, out var identity))
+                return null;
+
+            if (!identity.ProcessHandle.HasExited)
+                return identity;
+
+            if (_ownedProcesses.Remove(processId, out var stale))
+                stale.ProcessHandle.Dispose();
+
+            return null;
+        }
+    }
+
+    private static long? TryGetStartTimeUtcTicks(Process process)
+    {
+        try
+        {
+            return process.StartTime.ToUniversalTime().Ticks;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return null;
         }
     }
 
