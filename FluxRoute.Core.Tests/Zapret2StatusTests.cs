@@ -86,6 +86,31 @@ public sealed class Zapret2StatusTests
     }
 
     [Fact]
+    public async Task StatusService_StartSuccess_RefreshesCurrentProcessSnapshot()
+    {
+        var host = new Mock<IZapret2ProcessHost>();
+        host.Setup(x => x.StartAsync(It.IsAny<Zapret2StartRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Zapret2OperationResult(true, "Запущен.", 42));
+        host.Setup(x => x.Snapshot())
+            .Returns(new Zapret2ProcessSnapshot(
+                true,
+                [42],
+                "Запущен.")
+            {
+                OwnedProcessIds = [42],
+                ProfileConfirmedProcessIds = [42]
+            });
+        var service = CreateService(host);
+
+        var result = await service.StartAsync(CreateStartRequest());
+
+        Assert.True(result.Success);
+        Assert.True(service.Current.Winws2Running);
+        Assert.True(service.Current.Winws2StateKnown);
+        Assert.True(service.Current.StrategyActive);
+    }
+
+    [Fact]
     public async Task StatusService_StartFailure_PublishesError()
     {
         var host = new Mock<IZapret2ProcessHost>();
