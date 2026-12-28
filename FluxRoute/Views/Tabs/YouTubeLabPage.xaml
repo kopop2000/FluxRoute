@@ -57,6 +57,11 @@
                                 Style="{StaticResource LabButton}"
                                 Command="{Binding InstallZapret2EngineCommand}"
                                 IsEnabled="{Binding YouTubeLabCanInstallEngine}" />
+                        <Button Content="Отменить установку"
+                                Style="{StaticResource LabButton}"
+                                Background="#33212A" BorderBrush="#70404B"
+                                Command="{Binding CancelZapret2EngineInstallCommand}"
+                                IsEnabled="{Binding YouTubeLabCanCancelEngineInstall}" />
                     </WrapPanel>
                     <TextBlock Text="Скачивается закреплённый официальный Windows-bundle Bol-Van. Архив проверяется по SHA-256 и устанавливается отдельно от старого engine/ (Zapret1)."
                                Foreground="#7E8DA5" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0" />
