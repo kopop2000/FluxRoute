@@ -23,9 +23,9 @@ class InstallerPayloadContractTests(unittest.TestCase):
 
     def test_inno_installer_copies_all_adaptive_payload_directories(self) -> None:
         required_entries = {
-            r'publish\\Resources\\Zapret2\\*': r'{app}\\Resources\\Zapret2',
-            r'publish\\ChromeExtension\\*': r'{app}\\ChromeExtension',
-            r'publish\\chrome-native-host\\*': r'{app}\\chrome-native-host',
+            r'publish\Resources\Zapret2\*': r'{app}\Resources\Zapret2',
+            r'publish\ChromeExtension\*': r'{app}\ChromeExtension',
+            r'publish\chrome-native-host\*': r'{app}\chrome-native-host',
         }
 
         for source_suffix, destination in required_entries.items():
@@ -43,15 +43,14 @@ class InstallerPayloadContractTests(unittest.TestCase):
                 self.assertNotIn("skipifsourcedoesntexist", line)
 
     def test_project_publishes_adaptive_resources_and_extension(self) -> None:
-        content_items = [
-            item
-            for item in self.project_root.iter("Content")
-        ]
-        includes = {item.attrib.get("Include", "").replace("/", "\\").casefold()
-                    for item in content_items}
+        content_items = list(self.project_root.iter("Content"))
+        includes = {
+            item.attrib.get("Include", "").replace("/", chr(92)).casefold()
+            for item in content_items
+        }
 
-        self.assertIn(r"resources\\zapret2\\**\\*", includes)
-        self.assertIn(r"chromeextension\\**\\*", includes)
+        self.assertIn(r"resources\zapret2\**\*", includes)
+        self.assertIn(r"chromeextension\**\*", includes)
 
         for item in content_items:
             include = item.attrib.get("Include", "").casefold()
@@ -72,8 +71,9 @@ class InstallerPayloadContractTests(unittest.TestCase):
         }
         self.assertIn("PublishChromeNativeHost", targets)
         publish_target = targets["PublishChromeNativeHost"]
-        self.assertIn("chrome-native-host", ET.tostring(publish_target, encoding="unicode"))
-        self.assertIn("FluxRoute.ChromeNativeHost.csproj", ET.tostring(publish_target, encoding="unicode"))
+        target_xml = ET.tostring(publish_target, encoding="unicode")
+        self.assertIn("chrome-native-host", target_xml)
+        self.assertIn("FluxRoute.ChromeNativeHost.csproj", target_xml)
 
     def test_portable_updater_does_not_preserve_new_application_payload(self) -> None:
         preserved_block = self.update_policy_text.split("PreservedDirectories", 1)[1]
