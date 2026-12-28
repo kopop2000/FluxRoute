@@ -65,6 +65,9 @@ jobs:
       - name: Bundle official Flowseal engine
         shell: pwsh
         run: .\installer\prepare-flowseal.ps1 -PublishDir .\publish
+      - name: Bundle pinned Zapret2 engine
+        shell: pwsh
+        run: .\installer\prepare-zapret2.ps1 -PublishDir .\publish
       - name: Build Installer
         shell: pwsh
         env:
