@@ -45,7 +45,7 @@ public sealed class YoutubePlaybackTelemetryStoreTests
     }
 
     [Fact]
-    public void TryAccept_OutOfOrderSnapshotForSameSession_IsRejected()
+    public void TryAccept_OutOfOrderSnapshotForSameFrame_IsRejected()
     {
         var store = new YoutubePlaybackTelemetryStore();
         var first = CreateTelemetry();
@@ -54,6 +54,62 @@ public sealed class YoutubePlaybackTelemetryStoreTests
         Assert.True(store.TryAccept(first, out _));
         Assert.False(store.TryAccept(older, out var reason));
         Assert.Contains("старее", reason);
+    }
+
+    [Fact]
+    public void TryAccept_BackgroundTabDoesNotReplaceVisibleFocusedTab()
+    {
+        var store = new YoutubePlaybackTelemetryStore();
+        var focusedTab = CreateTelemetry() with
+        {
+            TabId = 10,
+            FrameId = 0,
+            IsTopFrame = true,
+            IsVisible = true,
+            HasFocus = true
+        };
+        var backgroundTab = CreateTelemetry() with
+        {
+            TabId = 11,
+            FrameId = 0,
+            IsTopFrame = true,
+            IsVisible = false,
+            HasFocus = false,
+            SampledAtUnixMs = focusedTab.SampledAtUnixMs + 1
+        };
+
+        Assert.True(store.TryAccept(focusedTab, out _));
+        Assert.True(store.TryAccept(backgroundTab, out _));
+
+        Assert.Equal(focusedTab.SessionId, store.Current!.SessionId);
+    }
+
+    [Fact]
+    public void TryAccept_NewFocusedVisibleTabBecomesCurrent()
+    {
+        var store = new YoutubePlaybackTelemetryStore();
+        var backgroundTab = CreateTelemetry() with
+        {
+            TabId = 20,
+            FrameId = 0,
+            IsTopFrame = true,
+            IsVisible = false,
+            HasFocus = false
+        };
+        var focusedTab = CreateTelemetry() with
+        {
+            TabId = 21,
+            FrameId = 0,
+            IsTopFrame = true,
+            IsVisible = true,
+            HasFocus = true,
+            SampledAtUnixMs = backgroundTab.SampledAtUnixMs + 1
+        };
+
+        Assert.True(store.TryAccept(backgroundTab, out _));
+        Assert.True(store.TryAccept(focusedTab, out _));
+
+        Assert.Equal(focusedTab.SessionId, store.Current!.SessionId);
     }
 
     [Fact]
@@ -78,6 +134,11 @@ public sealed class YoutubePlaybackTelemetryStoreTests
         VideoId = "abcdefghijk",
         VideoTitle = "Тестовое видео",
         SampledAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        TabId = 1,
+        FrameId = 0,
+        IsTopFrame = true,
+        IsVisible = true,
+        HasFocus = true,
         CurrentTimeSeconds = 12.5,
         DurationSeconds = 300,
         BufferedAheadSeconds = 18.2,

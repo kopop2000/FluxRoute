@@ -12,6 +12,11 @@ public sealed record YoutubePlaybackTelemetry
     public string VideoId { get; init; } = string.Empty;
     public string VideoTitle { get; init; } = string.Empty;
     public long SampledAtUnixMs { get; init; }
+    public int TabId { get; init; } = -1;
+    public int FrameId { get; init; } = -1;
+    public bool IsTopFrame { get; init; }
+    public bool IsVisible { get; init; }
+    public bool HasFocus { get; init; }
     public double CurrentTimeSeconds { get; init; }
     public double DurationSeconds { get; init; }
     public double BufferedAheadSeconds { get; init; }

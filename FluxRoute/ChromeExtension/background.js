@@ -59,7 +59,13 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     }
 
     try {
-        nativePort.postMessage(message);
+        const enrichedMessage = {
+            ...message,
+            tabId: Number.isInteger(sender.tab?.id) ? sender.tab.id : -1,
+            frameId: Number.isInteger(sender.frameId) ? sender.frameId : -1,
+            isTopFrame: sender.frameId === 0
+        };
+        nativePort.postMessage(enrichedMessage);
     } catch (error) {
         console.warn("Не удалось передать телеметрию FluxRoute:", error);
         nativePort = null;

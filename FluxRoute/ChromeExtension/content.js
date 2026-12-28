@@ -258,6 +258,8 @@
             videoId: activeVideoId || "unknown",
             videoTitle: (document.title || "").replace(/\s+-\s+YouTube$/, "").slice(0, 256),
             sampledAtUnixMs: Date.now(),
+            isVisible: document.visibilityState === 'visible',
+            hasFocus: document.hasFocus(),
             currentTimeSeconds: Math.max(0, finiteNumber(video.currentTime)),
             durationSeconds: Math.max(0, finiteNumber(video.duration)),
             bufferedAheadSeconds: getBufferedAhead(video),

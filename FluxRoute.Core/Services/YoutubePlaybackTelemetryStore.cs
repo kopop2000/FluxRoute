@@ -4,17 +4,25 @@ namespace FluxRoute.Core.Services;
 
 /// <summary>
 /// Проверяет входящие сообщения расширения и хранит последнее актуальное состояние плеера.
+/// Если YouTube открыт в нескольких вкладках, приоритет получает видимая вкладка с фокусом.
 /// </summary>
 public sealed class YoutubePlaybackTelemetryStore : IYoutubePlaybackTelemetryStore
 {
     private const string ExpectedMessageType = "youtube.telemetry";
     private const int SupportedSchemaVersion = 1;
     private static readonly TimeSpan AllowedClockSkew = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan SelectionFreshness = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan SampleRetention = TimeSpan.FromMinutes(2);
 
     private readonly object _sync = new();
     private readonly TimeProvider _timeProvider;
+    private readonly Dictionary<(int TabId, int FrameId), StoredSample> _latestByFrame = new();
     private YoutubePlaybackTelemetry? _current;
     private DateTimeOffset? _lastReceivedAt;
+
+    private sealed record StoredSample(
+        YoutubePlaybackTelemetry Telemetry,
+        DateTimeOffset ReceivedAt);
 
     public YoutubePlaybackTelemetryStore(TimeProvider? timeProvider = null)
     {
@@ -50,22 +58,50 @@ public sealed class YoutubePlaybackTelemetryStore : IYoutubePlaybackTelemetrySto
             return false;
 
         var receivedAt = _timeProvider.GetUtcNow();
+        YoutubePlaybackTelemetry? notification = null;
 
         lock (_sync)
         {
-            if (_current is { } current
-                && string.Equals(current.SessionId, telemetry.SessionId, StringComparison.Ordinal)
-                && telemetry.SampledAtUnixMs <= current.SampledAtUnixMs)
+            var key = (telemetry.TabId, telemetry.FrameId);
+            if (_latestByFrame.TryGetValue(key, out var previous)
+                && string.Equals(previous.Telemetry.SessionId, telemetry.SessionId, StringComparison.Ordinal)
+                && telemetry.SampledAtUnixMs <= previous.Telemetry.SampledAtUnixMs)
             {
-                rejectionReason = "Снимок старее уже принятого состояния этой сессии.";
+                rejectionReason = "Снимок старее уже принятого состояния этой вкладки.";
                 return false;
             }
 
-            _current = telemetry;
-            _lastReceivedAt = receivedAt;
+            _latestByFrame[key] = new StoredSample(telemetry, receivedAt);
+
+            foreach (var expiredKey in _latestByFrame
+                .Where(pair => receivedAt - pair.Value.ReceivedAt > SampleRetention)
+                .Select(pair => pair.Key)
+                .ToArray())
+            {
+                _latestByFrame.Remove(expiredKey);
+            }
+
+            var selected = _latestByFrame.Values
+                .Where(sample => receivedAt - sample.ReceivedAt <= SelectionFreshness)
+                .OrderByDescending(sample => sample.Telemetry.IsVisible)
+                .ThenByDescending(sample => sample.Telemetry.HasFocus)
+                .ThenByDescending(sample => sample.Telemetry.IsTopFrame)
+                .ThenByDescending(sample => sample.ReceivedAt)
+                .FirstOrDefault();
+
+            if (selected is not null
+                && (!ReferenceEquals(_current, selected.Telemetry)
+                    || _lastReceivedAt != selected.ReceivedAt))
+            {
+                _current = selected.Telemetry;
+                _lastReceivedAt = selected.ReceivedAt;
+                notification = selected.Telemetry;
+            }
         }
 
-        Updated?.Invoke(telemetry);
+        if (notification is not null)
+            Updated?.Invoke(notification);
+
         return true;
     }
 
@@ -85,6 +121,9 @@ public sealed class YoutubePlaybackTelemetryStore : IYoutubePlaybackTelemetrySto
 
         if (telemetry.VideoTitle is null || telemetry.VideoTitle.Length > 256)
             return "Название видео слишком длинное или отсутствует.";
+
+        if (telemetry.TabId < -1 || telemetry.FrameId < -1)
+            return "Идентификаторы вкладки или фрейма имеют недопустимое значение.";
 
         var now = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         var skew = (long)AllowedClockSkew.TotalMilliseconds;
