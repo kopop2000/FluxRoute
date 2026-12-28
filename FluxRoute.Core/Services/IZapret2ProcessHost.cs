@@ -16,7 +16,15 @@ public sealed record Zapret2ProcessSnapshot(
 
     public bool IsOwnedRunning => OwnedProcessIds.Count > 0;
 
-    public bool IsProfileConfirmed => ProfileConfirmedProcessIds.Count > 0;
+    /// <summary>
+    /// Профиль подтверждён только если в системе ровно один winws2 и это PID,
+    /// запущенный текущим экземпляром FluxRoute с известным запросом профиля.
+    /// </summary>
+    public bool IsProfileConfirmed =>
+        IsKnown
+        && ProcessIds.Count == 1
+        && ProfileConfirmedProcessIds.Count == 1
+        && ProcessIds[0] == ProfileConfirmedProcessIds[0];
 }
 
 public interface IZapret2ProcessHost
