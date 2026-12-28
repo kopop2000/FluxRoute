@@ -718,6 +718,7 @@ public partial class App : Application
         services.AddSingleton<INetworkTrafficCounterSource, NetworkInterfaceTrafficCounterSource>();
         services.AddSingleton<INetworkTrafficMonitor, NetworkTrafficMonitor>();
         services.AddSingleton<IYoutubePlaybackTelemetryStore, YoutubePlaybackTelemetryStore>();
+        services.AddSingleton<Zapret2EngineInstaller>();
         services.AddSingleton<Zapret2RecipeCatalog>();
         services.AddSingleton<IZapret2AdaptiveProbeRunner, Zapret2AdaptiveProbeRunner>();
         services.AddSingleton<IZapret2AdaptiveOptimizationService, Zapret2AdaptiveOptimizationService>();
@@ -758,6 +759,7 @@ public partial class App : Application
             var winDivertStateInspector = sp.GetRequiredService<IWinDivertStateInspector>();
             var youtubeTelemetry = sp.GetRequiredService<IYoutubePlaybackTelemetryStore>();
             var youtubeLab = sp.GetRequiredService<IZapret2AdaptiveOptimizationService>();
+            var zapret2EngineInstaller = sp.GetRequiredService<Zapret2EngineInstaller>();
             var modsViewModel = sp.GetRequiredService<ModsViewModel>();
             var doh = sp.GetRequiredService<DohViewModel>();
 
@@ -785,7 +787,8 @@ public partial class App : Application
                 zapret2Recovery,
                 winDivertStateInspector,
                 youtubeTelemetry,
-                youtubeLab);
+                youtubeLab,
+                zapret2EngineInstaller);
         });
         services.AddSingleton<ITrayPopupService, TrayPopupService>();
         services.AddSingleton<TrayIconService>();
