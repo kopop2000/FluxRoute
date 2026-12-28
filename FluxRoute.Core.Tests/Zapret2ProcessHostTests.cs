@@ -68,24 +68,27 @@ public sealed class Zapret2ProcessHostTests
             return;
 
         var systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        var commandProcessor = Path.Combine(systemDirectory, "cmd.exe");
-        if (!File.Exists(commandProcessor))
+        var powershell = Path.Combine(systemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        if (!File.Exists(powershell))
             return;
 
         using var sandbox = new TemporaryDirectory();
         using var child = Process.Start(new ProcessStartInfo
         {
-            FileName = commandProcessor,
+            FileName = powershell,
             UseShellExecute = false,
             CreateNoWindow = true,
             ArgumentList =
             {
-                "/c",
-                "timeout /t 30 /nobreak >nul"
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Start-Sleep -Seconds 30"
             }
         });
 
         Assert.NotNull(child);
+        Assert.False(child.WaitForExit(1000), "Тестовый процесс PowerShell завершился до проверки владения.");
         var childId = child.Id;
         var childPath = ProcessPathResolver.Resolve(childId);
         Assert.False(string.IsNullOrWhiteSpace(childPath));
