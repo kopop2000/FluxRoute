@@ -56,31 +56,60 @@ public static class OwnedProcessPolicy
     public static IReadOnlyList<EngineProcessInfo> EnumerateEngineProcesses(Func<int, string?> pathResolver)
     {
         ArgumentNullException.ThrowIfNull(pathResolver);
+        return EnumerateEngineProcessesCore(pathResolver).Processes;
+    }
 
+    private static (IReadOnlyList<EngineProcessInfo> Processes, bool EnumerationFailed)
+        EnumerateEngineProcessesCore(Func<int, string?> pathResolver)
+    {
         List<EngineProcessInfo> result = [];
+        var enumerationFailed = false;
+
         foreach (var name in EngineProcessNames)
         {
+            System.Diagnostics.Process[] processes;
             try
             {
-                foreach (var process in System.Diagnostics.Process.GetProcessesByName(name))
+                processes = System.Diagnostics.Process.GetProcessesByName(name);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // Нельзя считать сбой системного API подтверждением отсутствия процессов.
+                enumerationFailed = true;
+                continue;
+            }
+
+            foreach (var process in processes)
+            {
+                try
                 {
+                    var processId = process.Id;
+                    string? executablePath;
                     try
                     {
-                        result.Add(new EngineProcessInfo(process.Id, name, pathResolver(process.Id)));
+                        executablePath = pathResolver(processId);
                     }
-                    finally
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
                     {
-                        process.Dispose();
+                        // Процесс найден, но путь не прочитан — классификатор пометит его Unknown.
+                        executablePath = null;
                     }
+
+                    result.Add(new EngineProcessInfo(processId, name, executablePath));
                 }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                // Список процессов недоступен — считаем, что своих процессов нет.
+                catch (Exception exception) when (
+                    exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // Процесс завершился во время перечисления; повторно проверим состояние при следующем снимке.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
             }
         }
 
-        return result;
+        return (result, enumerationFailed);
     }
 
     /// <summary>Перечисляет только свои процессы движка (по каталогу движка).</summary>
@@ -134,10 +163,16 @@ public static class OwnedProcessPolicy
     /// Недоступный путь означает, что процесс может оказаться своим, поэтому освобождать единственный
     /// экземпляр нельзя, пока это не выяснено (ревью 16).
     /// </summary>
-    public readonly record struct EngineProcessOwnership(int Owned, int Unknown)
+    public readonly record struct EngineProcessOwnership(
+        int Owned,
+        int Unknown,
+        bool EnumerationFailed = false)
     {
-        /// <summary>Возможен ли свой процесс: подтверждён или его путь недоступен для чтения.</summary>
-        public bool MayBeOwned => Owned > 0 || Unknown > 0;
+        /// <summary>
+        /// Возможен ли свой процесс: подтверждён, его путь недоступен для чтения
+        /// или Windows не позволила завершить полное перечисление процессов.
+        /// </summary>
+        public bool MayBeOwned => Owned > 0 || Unknown > 0 || EnumerationFailed;
     }
 
     /// <summary>
@@ -149,7 +184,8 @@ public static class OwnedProcessPolicy
     public static EngineProcessOwnership ClassifyOwnership(
         IEnumerable<EngineProcessInfo> processes,
         IReadOnlyList<string> engineDirectories,
-        string processName)
+        string processName,
+        bool enumerationFailed = false)
     {
         ArgumentNullException.ThrowIfNull(processes);
         ArgumentNullException.ThrowIfNull(engineDirectories);
@@ -173,7 +209,7 @@ public static class OwnedProcessPolicy
                 owned++;
         }
 
-        return new EngineProcessOwnership(owned, unknown);
+        return new EngineProcessOwnership(owned, unknown, enumerationFailed);
     }
 
     /// <summary>Проверяет реальные процессы системы (путь получается без <c>MainModule</c>).</summary>
@@ -185,10 +221,12 @@ public static class OwnedProcessPolicy
         ArgumentNullException.ThrowIfNull(engineDirectories);
         ArgumentException.ThrowIfNullOrWhiteSpace(processName);
 
+        var enumeration = EnumerateEngineProcessesCore(pathResolver ?? ProcessPathResolver.Resolve);
         return ClassifyOwnership(
-            EnumerateEngineProcesses(pathResolver ?? ProcessPathResolver.Resolve),
+            enumeration.Processes,
             engineDirectories,
-            processName);
+            processName,
+            enumeration.EnumerationFailed);
     }
 
     /// <summary>Принадлежит ли процесс FluxRoute по пути исполняемого файла.</summary>
