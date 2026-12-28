@@ -47,8 +47,16 @@ public sealed partial class Zapret2AdaptiveProbeRunner : IZapret2AdaptiveProbeRu
         const string script = @"
 $ErrorActionPreference = 'Stop'
 $route = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop |
-    Sort-Object RouteMetric |
-    Select-Object -First 1
+    ForEach-Object {
+        $interface = Get-NetIPInterface -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4 -ErrorAction Stop |
+            Select-Object -First 1
+        [pscustomobject]@{
+            Route = $_
+            EffectiveMetric = [int]$_.RouteMetric + [int]$interface.InterfaceMetric
+        }
+    } |
+    Sort-Object EffectiveMetric |
+    Select-Object -First 1 -ExpandProperty Route
 if ($null -eq $route) {
     throw 'Не найден маршрут IPv4 по умолчанию.'
 }
@@ -779,7 +787,7 @@ throw 'Параметр TCP timestamps недоступен.'
             request,
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken).ConfigureAwait(false);
-        var responseHeadersMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
+        var ttfb = stopwatch.Elapsed.TotalMilliseconds;
         var body = await ReadAtMostAsync(response.Content, MaximumPageBytes, cancellationToken)
             .ConfigureAwait(false);
         var html = Encoding.UTF8.GetString(body);
@@ -796,7 +804,7 @@ throw 'Параметр TCP timestamps недоступен.'
         metrics.SetPageResult(
             pageSuccess,
             (int)response.StatusCode,
-            responseHeadersMilliseconds,
+            ttfb,
             body.LongLength,
             response.Version.ToString());
 
@@ -896,7 +904,8 @@ throw 'Параметр TCP timestamps недоступен.'
             var candidates = formatRows
                 .Where(format =>
                     format.TryGetProperty("mimeType", out var mimeType)
-                    && mimeType.GetString()?.StartsWith("video/mp4", StringComparison.OrdinalIgnoreCase) == true
+                    && (mimeType.GetString()?.StartsWith("video/mp4", StringComparison.OrdinalIgnoreCase) == true
+                        || mimeType.GetString()?.StartsWith("video/webm", StringComparison.OrdinalIgnoreCase) == true)
                     && format.TryGetProperty("url", out var url)
                     && !string.IsNullOrWhiteSpace(url.GetString()))
                 .Select(format => new
@@ -1231,7 +1240,7 @@ throw 'Параметр TCP timestamps недоступен.'
                     VideoId = _videoId,
                     YoutubePageSucceeded = _pageSucceeded,
                     YoutubeHttpStatus = _pageStatus,
-                    YoutubeResponseHeadersMilliseconds = _pageTtfb,
+                    YoutubeTimeToFirstByteMilliseconds = _pageTtfb,
                     YoutubePageBytes = _pageBytes,
                     VideoMetadataSucceeded = _videoMetadataSucceeded,
                     VideoSegmentSucceeded = _segmentBytes > 0,

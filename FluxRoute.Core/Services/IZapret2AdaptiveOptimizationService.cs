@@ -9,6 +9,10 @@ public interface IZapret2AdaptiveOptimizationService
 {
     AdaptiveOptimizationSnapshot Current { get; }
     AdaptiveOptimizationRunResult? LastSuccessfulRun { get; }
+    AdaptiveOptimizationRunResult? LatestRun { get; }
+    Task<Zapret2StartRequest> CreateStartRequestAsync(
+        Zapret2AdaptiveRecipe recipe,
+        CancellationToken cancellationToken = default);
     event Action<AdaptiveOptimizationSnapshot>? Updated;
 
     Task<AdaptiveOptimizationRunResult> StartAsync(

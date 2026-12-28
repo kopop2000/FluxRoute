@@ -32,14 +32,15 @@ public partial class MainViewModel
             : 0;
 
     public string YouTubeLabBestScoreText =>
-        _youtubeLabLastRun?.BestCandidate?.Score is { } savedScore
-            ? $"{savedScore:0.00} / 100"
-            : YouTubeLabStatus.BestScore is { } score
-                ? $"{score:0.00} / 100"
-                : "Пока нет результата";
+        YouTubeLabSavedRunMatchesCurrent
+            && _youtubeLabLastRun?.BestCandidate?.Score is { } savedScore
+                ? $"{savedScore:0.00} / 100"
+                : YouTubeLabStatus.BestScore is { } score
+                    ? $"{score:0.00} / 100"
+                    : "Пока нет результата";
 
     public string YouTubeLabBestRecipeText =>
-        _youtubeLabLastRun?.BestCandidate?.Recipe.DisplayName
+        (YouTubeLabSavedRunMatchesCurrent ? _youtubeLabLastRun?.BestCandidate?.Recipe.DisplayName : null)
         ?? YouTubeLabStatus.BestRecipeName
         ?? "Лучшая стратегия ещё не найдена";
 
@@ -57,8 +58,14 @@ public partial class MainViewModel
     public bool YouTubeLabIsRunning => YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanStart => _youtubeLabService is not null && !YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanCancel => _youtubeLabService is not null && YouTubeLabStatus.IsRunning;
+    private bool YouTubeLabSavedRunMatchesCurrent =>
+        _youtubeLabLastRun is not null
+        && (YouTubeLabStatus.RunId is null
+            || string.Equals(YouTubeLabStatus.RunId, _youtubeLabLastRun.RunId, StringComparison.Ordinal));
+
     public bool YouTubeLabCanApply =>
-        _youtubeLabLastRun is { Success: true, BestStartRequest: not null }
+        _youtubeLabLastRun is { Success: true, BestCandidate: not null }
+        && YouTubeLabSavedRunMatchesCurrent
         && !YouTubeLabStatus.IsRunning;
     public bool YouTubeLabHasLogs =>
         (!string.IsNullOrWhiteSpace(YouTubeLabStatus.LogDirectory)
@@ -77,7 +84,7 @@ public partial class MainViewModel
             return;
 
         _youtubeLabService = service;
-        _youtubeLabLastRun = service.LastSuccessfulRun;
+        _youtubeLabLastRun = service.LatestRun ?? service.LastSuccessfulRun;
         _youtubeLabCurrentMessage = _youtubeLabLastRun?.Message;
         _youtubeLabService.Updated += OnYouTubeLabUpdated;
     }
@@ -140,8 +147,7 @@ public partial class MainViewModel
                 new AdaptiveOptimizationOptions(),
                 CancellationToken.None).ConfigureAwait(true);
 
-            if (result.Success)
-                _youtubeLabLastRun = result;
+            _youtubeLabLastRun = result;
             _youtubeLabCurrentMessage = result.Message;
             OnPropertyChanged(nameof(YouTubeLabLastRun));
             OnPropertyChanged(nameof(YouTubeLabResultText));
@@ -187,8 +193,8 @@ public partial class MainViewModel
     [RelayCommand(CanExecute = nameof(CanApplyYouTubeLabBest))]
     private async Task ApplyYouTubeLabBestAsync()
     {
-        var request = _youtubeLabLastRun?.BestStartRequest;
-        if (request is null || _zapret2StatusService is null)
+        var recipe = _youtubeLabLastRun?.BestCandidate?.Recipe;
+        if (recipe is null || _youtubeLabStatusService is null || _zapret2StatusService is null)
             return;
 
         if (IsRunning || Zapret2Status.Winws2Running)
@@ -202,6 +208,11 @@ public partial class MainViewModel
 
         try
         {
+            // Переопределяем старый путь к winws2.exe и ifIndex сохранённой проверкой:
+            // они могли измениться после обновления приложения или смены адаптера.
+            var request = await _youtubeLabService!.CreateStartRequestAsync(
+                recipe,
+                CancellationToken.None).ConfigureAwait(true);
             _zapret2UserStopped = false;
             var result = await _zapret2StatusService.StartAsync(request, CancellationToken.None)
                 .ConfigureAwait(true);

@@ -26,6 +26,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
     private Task<AdaptiveOptimizationRunResult>? _activeRunTask;
     private TaskCompletionSource<Task<AdaptiveOptimizationRunResult>>? _activeRunCompletion;
     private AdaptiveOptimizationRunResult? _lastSuccessfulRun;
+    private AdaptiveOptimizationRunResult? _latestRun;
 
     public Zapret2AdaptiveOptimizationService(
         IZapret2AdaptiveProbeRunner probeRunner,
@@ -35,13 +36,14 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         _probeRunner = probeRunner ?? throw new ArgumentNullException(nameof(probeRunner));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _lastSuccessfulRun = LoadLastSuccessfulRun();
-        if (_lastSuccessfulRun is not null)
+        _latestRun = LoadLatestRun();
+        _lastSuccessfulRun = _latestRun is { Success: true } ? _latestRun : null;
+        if (_latestRun is not null)
         {
             _logger.LogInformation(
-                "Восстановлен последний успешный YouTube-профиль #{RecipeNumber} из {RunId}.",
-                _lastSuccessfulRun.BestCandidate?.Recipe.Number,
-                _lastSuccessfulRun.RunId);
+                "Восстановлен последний запуск YouTube Adaptive Lab {RunId}; success={Success}.",
+                _latestRun.RunId,
+                _latestRun.Success);
         }
     }
 
@@ -54,6 +56,30 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             lock (_sync)
                 return _lastSuccessfulRun;
         }
+    }
+
+    public AdaptiveOptimizationRunResult? LatestRun
+    {
+        get
+        {
+            lock (_sync)
+                return _latestRun;
+        }
+    }
+
+    public async Task<Zapret2StartRequest> CreateStartRequestAsync(
+        Zapret2AdaptiveRecipe recipe,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        await _probeRunner.ValidateEnvironmentAsync(cancellationToken).ConfigureAwait(false);
+        var interfaceIndex = await _probeRunner
+            .ResolveActiveInterfaceIndexAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return _probeRunner.CreateProductionStartRequest(
+            recipe,
+            interfaceIndex,
+            logPath: null);
     }
 
     public AdaptiveOptimizationSnapshot Current
@@ -88,6 +114,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _activeCancellation = linked;
             _activeRunCompletion = completion;
+            _lastSuccessfulRun = null;
         }
 
         var runTask = RunCoreAsync(NormalizeOptions(options), linked.Token);
@@ -166,6 +193,11 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
 
         await using var journal = AdaptiveOptimizationJournal.Create(runId);
         var logPath = journal.TextLogPath;
+        var latestRunPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FluxRoute",
+            "adaptive-results",
+            "latest-run.json");
         AdaptiveProbeMetrics? baseline = null;
         var candidatesTested = 0;
         var candidatesSkipped = 0;
@@ -188,6 +220,17 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
 
         try
         {
+            var latestRunMarker = new AdaptiveOptimizationRunResult
+            {
+                Success = false,
+                RunId = runId,
+                ResultDirectory = resultDirectory,
+                LogFilePath = logPath,
+                Message = "Подбор выполняется или последний запуск не подтвердил профиль."
+            };
+            await PersistLatestRunAsync(latestRunMarker, latestRunPath, cancellationToken)
+                .ConfigureAwait(false);
+
             await WriteLogAsync(journal, runId, AdaptiveOptimizationPhase.Preflight,
                 AdaptiveLogLevel.Information, "RUN_START",
                 "Запущен автономный подбор YouTube-стратегии Zapret2.",
@@ -290,8 +333,11 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                     environmentError, MetricsDetails(baselineEnvironmentFailure), CancellationToken.None).ConfigureAwait(false);
                 PublishTerminal(runId, journal, resultDirectory, completedSteps, totalSteps,
                     AdaptiveOptimizationPhase.Failed, environmentError, error: environmentError);
-                return CreateFailedResult(runId, resultDirectory, logPath, baseline,
+                var failedEnvironmentRun = CreateFailedResult(runId, resultDirectory, logPath, baseline,
                     candidatesTested, candidatesSkipped, environmentError);
+                await PersistLatestRunAsync(failedEnvironmentRun, latestRunPath, CancellationToken.None)
+                    .ConfigureAwait(false);
+                return failedEnvironmentRun;
             }
 
             await WriteLogAsync(journal, runId, AdaptiveOptimizationPhase.Baseline,
@@ -423,7 +469,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                     IsRunning = true,
                     Phase = AdaptiveOptimizationPhase.CandidateScreening,
                     PhaseText = "Первичный отбор",
-                    Message = $"Проверено {completedSteps - 1}/{recipes.Length}; рабочие видеопотоки: {screening.Count}.",
+                    Message = $"Проверено {completedSteps - 3}/{recipes.Length}; рабочие видеопотоки: {screening.Count}.",
                     RunId = runId,
                     LogDirectory = journal.DirectoryPath,
                     LogFilePath = logPath,
@@ -451,8 +497,11 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 PublishTerminal(runId, journal, resultDirectory, completedSteps, totalSteps,
                     AdaptiveOptimizationPhase.Failed, reason, error: reason);
 
-                return CreateFailedResult(runId, resultDirectory, logPath, baseline,
+                var failedRun = CreateFailedResult(runId, resultDirectory, logPath, baseline,
                     candidatesTested, candidatesSkipped, reason);
+                await PersistLatestRunAsync(failedRun, latestRunPath, CancellationToken.None)
+                    .ConfigureAwait(false);
+                return failedRun;
             }
 
             var finalists = screening
@@ -712,8 +761,11 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 PublishTerminal(runId, journal, resultDirectory, completedSteps, totalSteps,
                     AdaptiveOptimizationPhase.Failed, reason, error: reason);
 
-                return CreateFailedResult(runId, resultDirectory, logPath, baseline,
+                var failedRun = CreateFailedResult(runId, resultDirectory, logPath, baseline,
                     candidatesTested, candidatesSkipped, reason, confirmed);
+                await PersistLatestRunAsync(failedRun, latestRunPath, CancellationToken.None)
+                    .ConfigureAwait(false);
+                return failedRun;
             }
 
             if (baseline.VideoSegmentSucceeded
@@ -758,8 +810,11 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 PublishTerminal(runId, journal, resultDirectory, completedSteps, totalSteps,
                     AdaptiveOptimizationPhase.Completed, reason, bestCandidate);
 
-                return CreateFailedResult(runId, resultDirectory, logPath, baseline,
+                var noOptimizationRun = CreateFailedResult(runId, resultDirectory, logPath, baseline,
                     candidatesTested, candidatesSkipped, reason, confirmed);
+                await PersistLatestRunAsync(noOptimizationRun, latestRunPath, CancellationToken.None)
+                    .ConfigureAwait(false);
+                return noOptimizationRun;
             }
 
             var winwsLogPath = Path.Combine(resultDirectory, "best-profile-winws2.log");
@@ -811,9 +866,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 JsonSerializer.Serialize(successfulRun, JsonOptions),
                 new UTF8Encoding(false),
                 cancellationToken).ConfigureAwait(false);
-
-            lock (_sync)
-                _lastSuccessfulRun = successfulRun;
+            await PersistLatestRunAsync(successfulRun, latestRunPath, cancellationToken)
+                .ConfigureAwait(false);
 
             var summaryPath = Path.Combine(resultDirectory, "RESULT.txt");
             await File.WriteAllTextAsync(
@@ -857,7 +911,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             PublishTerminal(runId, journal, resultDirectory, completedSteps, totalSteps,
                 AdaptiveOptimizationPhase.Cancelled, message);
 
-            return new AdaptiveOptimizationRunResult
+            var cancelledRun = new AdaptiveOptimizationRunResult
             {
                 Success = false,
                 Cancelled = true,
@@ -869,6 +923,9 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 CandidatesSkipped = candidatesSkipped,
                 Message = message
             };
+            await PersistLatestRunAsync(cancelledRun, latestRunPath, CancellationToken.None)
+                .ConfigureAwait(false);
+            return cancelledRun;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -887,12 +944,33 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 AdaptiveOptimizationPhase.Failed, "Подбор завершился с ошибкой. Открой run.log и events.jsonl.",
                 error: exception.Message);
 
-            return CreateFailedResult(runId, resultDirectory, logPath, baseline,
+            var failedRun = CreateFailedResult(runId, resultDirectory, logPath, baseline,
                 candidatesTested, candidatesSkipped, exception.Message);
+            await PersistLatestRunAsync(failedRun, latestRunPath, CancellationToken.None)
+                .ConfigureAwait(false);
+            return failedRun;
         }
     }
 
-    private AdaptiveOptimizationRunResult? LoadLastSuccessfulRun()
+    private async Task PersistLatestRunAsync(
+        AdaptiveOptimizationRunResult run,
+        string latestRunPath,
+        CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(
+            latestRunPath,
+            JsonSerializer.Serialize(run, JsonOptions),
+            new UTF8Encoding(false),
+            cancellationToken).ConfigureAwait(false);
+
+        lock (_sync)
+        {
+            _latestRun = run;
+            _lastSuccessfulRun = run.Success ? run : null;
+        }
+    }
+
+    private AdaptiveOptimizationRunResult? LoadLatestRun()
     {
         var root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -902,6 +980,26 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         if (!Directory.Exists(root))
             return null;
 
+        var latestPath = Path.Combine(root, "latest-run.json");
+        if (File.Exists(latestPath))
+        {
+            try
+            {
+                var latestJson = File.ReadAllText(latestPath);
+                var latest = JsonSerializer.Deserialize<AdaptiveOptimizationRunResult>(latestJson, JsonOptions);
+                return latest is not null && Directory.Exists(latest.ResultDirectory)
+                    ? latest
+                    : null;
+            }
+            catch (Exception exception) when (
+                exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+                _logger.LogWarning(exception, "Не удалось восстановить последний результат из {Path}.", latestPath);
+                return null;
+            }
+        }
+
+        // Совместимость с предыдущими версиями, которые сохраняли только best-recipe.json.
         try
         {
             foreach (var path in Directory.EnumerateFiles(root, "best-recipe.json", SearchOption.AllDirectories)
@@ -954,7 +1052,6 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
     {
         var successes = trials.Count(metrics => metrics.VideoSegmentSucceeded);
         var scores = trials.Select(metrics => Score(metrics, baseline)).ToArray();
-        var successfulScores = scores.Where(score => score > 0).ToArray();
         var stability = trials.Count == 0 ? 0 : (double)successes / trials.Count;
         var score = scores.Length == 0 ? 0 : scores.Average() * stability;
         var metrics = AggregateMetrics(trials);
@@ -984,7 +1081,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             VideoId = preferred.Select(item => item.VideoId).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)),
             YoutubePageSucceeded = trials.Count(item => item.YoutubePageSucceeded) >= (trials.Count + 1) / 2,
             YoutubeHttpStatus = Mode(trials.Select(item => item.YoutubeHttpStatus)),
-            YoutubeResponseHeadersMilliseconds = Median(trials.Select(item => item.YoutubeResponseHeadersMilliseconds)),
+            YoutubeTimeToFirstByteMilliseconds = Median(trials.Select(item => item.YoutubeTimeToFirstByteMilliseconds)),
             YoutubePageBytes = (long)Median(trials.Select(item => (double?)item.YoutubePageBytes)).GetValueOrDefault(),
             VideoMetadataSucceeded = trials.Count(item => item.VideoMetadataSucceeded) >= (trials.Count + 1) / 2,
             VideoSegmentSucceeded = successful.Length > 0,
@@ -1018,8 +1115,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         var relativeRate = candidateRate / Math.Max(1, baselineRate);
         var throughputScore = 35 * Math.Clamp(relativeRate / 1.5, 0, 1);
 
-        var responseHeaders = metrics.YoutubeResponseHeadersMilliseconds.GetValueOrDefault(5000);
-        var responseHeadersScore = 10 * Math.Clamp(1 - responseHeaders / 5000, 0, 1);
+        var ttfb = metrics.YoutubeTimeToFirstByteMilliseconds.GetValueOrDefault(5000);
+        var ttfbScore = 10 * Math.Clamp(1 - ttfb / 5000, 0, 1);
 
         var dns = metrics.DnsMilliseconds.GetValueOrDefault(1000);
         var dnsScore = 5 * Math.Clamp(1 - dns / 1000, 0, 1);
@@ -1033,7 +1130,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         // Доступность страницы (10), метаданных видео (5) и самого сегмента (25)
         // учитывается отдельно от скорости, чтобы быстрый, но неполный ответ не победил.
         return Math.Round(
-            10 + 5 + 25 + throughputScore + responseHeadersScore + dnsScore + tcpScore + qualityScore,
+            10 + 5 + 25 + throughputScore + ttfbScore + dnsScore + tcpScore + qualityScore,
             2);
     }
 
@@ -1084,7 +1181,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             ["videoId"] = metrics.VideoId,
             ["youtubePageSucceeded"] = metrics.YoutubePageSucceeded,
             ["youtubeHttpStatus"] = metrics.YoutubeHttpStatus,
-            ["youtubeResponseHeadersMs"] = metrics.YoutubeResponseHeadersMilliseconds,
+            ["youtubeTtfbMs"] = metrics.YoutubeTimeToFirstByteMilliseconds,
             ["youtubePageBytes"] = metrics.YoutubePageBytes,
             ["videoMetadataSucceeded"] = metrics.VideoMetadataSucceeded,
             ["videoSegmentSucceeded"] = metrics.VideoSegmentSucceeded,
@@ -1229,7 +1326,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         output.AppendLine($"Стабильность: {best.SuccessfulRepetitions}/{best.Repetitions} ({best.Stability:P0})");
         output.AppendLine($"Скорость видеосегмента: {FormatRate(best.Metrics.VideoSegmentBytesPerSecond)}");
         output.AppendLine($"Разрешение тестового потока: {best.Metrics.SelectedVideoHeight?.ToString() ?? "не определено"}p");
-        output.AppendLine($"Время до заголовков ответа (DNS/TCP/TLS включены): {best.Metrics.YoutubeResponseHeadersMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
+        output.AppendLine($"YouTube TTFB: {best.Metrics.YoutubeTimeToFirstByteMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
         output.AppendLine($"DNS: {best.Metrics.DnsMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
         output.AppendLine($"TCP connect: {best.Metrics.TcpConnectMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
         output.AppendLine($"Ping: {best.Metrics.PingMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "ICMP-ответа нет"} мс");
