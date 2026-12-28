@@ -131,10 +131,9 @@ public partial class MainViewModel
         if (_zapret2StatusService is null)
             return;
 
-        var snapshot = _zapret2StatusService.Current;
-        if (!snapshot.Winws2Running && snapshot.Winws2StateKnown && !IsZapret2Selected)
-            return;
-
+        // Always query the process host during shutdown. The status timer may still
+        // show "stopped" even if an adaptive probe left an orphaned winws2 between polls.
+        // StopAsync only terminates processes owned by this FluxRoute installation.
         try
         {
             var result = await _zapret2StatusService.StopAsync(CancellationToken.None).ConfigureAwait(true);
