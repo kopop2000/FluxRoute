@@ -34,14 +34,7 @@ public sealed class Zapret2EngineInstaller : IDisposable
     private const long MaximumExtractedBytes = 256L * 1024 * 1024;
     private const int MaximumArchiveEntries = 20_000;
     internal static readonly string[] RequiredRuntimeFiles =
-    [
-        "winws2.exe",
-        "cygwin1.dll",
-        "WinDivert.dll",
-        "WinDivert64.sys",
-        "lua/zapret-lib.lua",
-        "lua/zapret-antidpi.lua"
-    ];
+        Zapret2EngineLocator.PinnedRuntimeFiles.ToArray();
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<Zapret2EngineInstaller> _logger;
@@ -298,77 +291,8 @@ public sealed class Zapret2EngineInstaller : IDisposable
             Convert.FromHexString(ExpectedSha256));
     }
 
-    internal static bool IsPinnedInstall(string engineDirectory)
-    {
-        var manifestPath = Path.Combine(engineDirectory, "fluxroute-zapret2-bundle.json");
-        if (!File.Exists(manifestPath))
-            return false;
-
-        try
-        {
-            using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
-            var root = document.RootElement;
-            if (!root.TryGetProperty("schema", out var schema)
-                || !string.Equals(schema.GetString(), "fluxroute.zapret2.bundle.v1", StringComparison.Ordinal)
-                || !root.TryGetProperty("repository", out var repository)
-                || !string.Equals(repository.GetString(), Repository, StringComparison.Ordinal)
-                || !root.TryGetProperty("commit", out var commit)
-                || !string.Equals(commit.GetString(), Commit, StringComparison.Ordinal)
-                || !root.TryGetProperty("archiveUrl", out var archiveUrl)
-                || !string.Equals(archiveUrl.GetString(), ArchiveUrl, StringComparison.Ordinal)
-                || !root.TryGetProperty("archiveSha256", out var archiveHash)
-                || !string.Equals(archiveHash.GetString(), ExpectedSha256, StringComparison.OrdinalIgnoreCase)
-                || !root.TryGetProperty("archiveBytes", out var archiveBytes)
-                || !archiveBytes.TryGetInt64(out var archiveSize)
-                || archiveSize != ExpectedArchiveBytes
-                || !root.TryGetProperty("runtimeFiles", out var runtimeFiles)
-                || runtimeFiles.ValueKind != JsonValueKind.Object)
-            {
-                return false;
-            }
-
-            foreach (var relativePath in RequiredRuntimeFiles)
-            {
-                if (!runtimeFiles.TryGetProperty(relativePath, out var storedHash)
-                    || storedHash.ValueKind != JsonValueKind.String)
-                {
-                    return false;
-                }
-
-                var expectedHash = storedHash.GetString();
-                if (!IsSha256Hex(expectedHash))
-                    return false;
-
-                var filePath = Path.Combine(
-                    engineDirectory,
-                    relativePath.Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(filePath)
-                    || (File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
-                {
-                    return false;
-                }
-
-                var actualHash = ComputeFileSha256(filePath);
-                if (!CryptographicOperations.FixedTimeEquals(
-                    Convert.FromHexString(expectedHash!),
-                    Convert.FromHexString(actualHash)))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-        catch (Exception exception) when (
-            exception is IOException
-                or UnauthorizedAccessException
-                or JsonException
-                or FormatException
-                or ArgumentException)
-        {
-            return false;
-        }
-    }
+    internal static bool IsPinnedInstall(string engineDirectory) =>
+        Zapret2EngineLocator.IsPinnedInstall(engineDirectory);
 
     private static Dictionary<string, string> ComputeRuntimeFileHashes(string engineDirectory) =>
         RequiredRuntimeFiles.ToDictionary(
