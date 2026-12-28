@@ -75,16 +75,22 @@ public partial class MainViewModel
             : _youtubeLabEngineInstallMessage;
     public double YouTubeLabEngineInstallProgressValue => _youtubeLabEngineInstallPercent;
     public bool YouTubeLabCanInstallEngine =>
-        _youtubeLabEngineInstaller is not null && !_youtubeLabEngineInstallInProgress;
+        _youtubeLabEngineInstaller is not null
+        && !_youtubeLabEngineInstallInProgress
+        && !YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanCancelEngineInstall =>
         _youtubeLabEngineInstallInProgress && _youtubeLabEngineInstallCancellation is not null;
     public bool YouTubeLabIsRunning => YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanStart =>
-        _youtubeLabService is not null && YouTubeLabEngineInstalled && !YouTubeLabStatus.IsRunning;
+        _youtubeLabService is not null
+        && YouTubeLabEngineInstalled
+        && !YouTubeLabStatus.IsRunning
+        && !_youtubeLabEngineInstallInProgress;
     public bool YouTubeLabCanCancel => _youtubeLabService is not null && YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanApply =>
         _youtubeLabLastSuccessfulRun is { Success: true, BestCandidate: not null }
-        && !YouTubeLabStatus.IsRunning;
+        && !YouTubeLabStatus.IsRunning
+        && !_youtubeLabEngineInstallInProgress;
     public bool YouTubeLabHasLogs =>
         (!string.IsNullOrWhiteSpace(YouTubeLabStatus.LogDirectory)
             && Directory.Exists(YouTubeLabStatus.LogDirectory))
@@ -276,6 +282,13 @@ public partial class MainViewModel
         if (_youtubeLabService is null)
             return;
 
+        if (_youtubeLabEngineInstallInProgress)
+        {
+            _youtubeLabCurrentMessage = "Дождитесь завершения установки Zapret2.";
+            OnPropertyChanged(nameof(YouTubeLabResultText));
+            return;
+        }
+
         if (!YouTubeLabEngineInstalled)
         {
             _youtubeLabCurrentMessage = "Сначала установите совместимый комплект Zapret2.";
@@ -347,6 +360,12 @@ public partial class MainViewModel
         var recipe = _youtubeLabLastSuccessfulRun?.BestCandidate?.Recipe;
         if (recipe is null || _youtubeLabStatusService is null || _zapret2StatusService is null)
             return;
+
+        if (_youtubeLabEngineInstallInProgress)
+        {
+            Logs.Add("[YouTube Lab] Применение запрещено: выполняется установка Zapret2.");
+            return;
+        }
 
         if (IsRunning || Zapret2Status.Winws2Running)
         {
