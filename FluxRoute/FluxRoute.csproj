@@ -15,6 +15,7 @@
 	<ItemGroup>
 		<Content Include="engine\**\*">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</Content>
 		<Content Include="ChromeExtension\**\*">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
