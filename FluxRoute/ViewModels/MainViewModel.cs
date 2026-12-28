@@ -894,7 +894,7 @@ public partial class MainViewModel : ObservableObject
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "FluxRoute", "logs");
     public string AppLicense { get; } = "GNU General Public License v3.0";
-    public string AppRepositoryUrl { get; } = "https://github.com/klondike0x/FluxRoute";
+    public string AppRepositoryUrl { get; } = "https://github.com/kopop2000/FluxRoute";
 
     // ── Навигация ──
     [ObservableProperty] private int selectedTabIndex = 0;
