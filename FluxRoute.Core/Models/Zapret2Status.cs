@@ -38,6 +38,7 @@ public sealed record Zapret2StatusSnapshot
 {
     public ProtectionStatus Status { get; init; } = ProtectionStatus.Stopped;
     public bool Winws2Running { get; init; }
+    public bool Winws2StateKnown { get; init; } = true;
     public bool WinDivertAvailable { get; init; }
     public bool ProfileLoaded { get; init; }
     public bool StrategyActive { get; init; }
