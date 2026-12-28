@@ -6,6 +6,10 @@
 # Flowseal engine (скачивается автоматически при первом запуске)
 FluxRoute/engine/
 
+# Separate official Zapret2 runtime (never commit downloaded binaries)
+FluxRoute/engine2/
+FluxRoute/engine/zapret2/
+
 # User-specific files
 *.rsuser
 *.suo
