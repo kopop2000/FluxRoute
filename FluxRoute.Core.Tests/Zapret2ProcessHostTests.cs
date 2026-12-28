@@ -37,6 +37,8 @@ public sealed class Zapret2ProcessHostTests
         Assert.True(snapshot.IsKnown);
         Assert.True(snapshot.IsRunning);
         Assert.Contains(expectedProcessId, snapshot.ProcessIds);
+        Assert.Empty(snapshot.OwnedProcessIds);
+        Assert.False(snapshot.IsOwnedRunning);
     }
 
     [Fact]
