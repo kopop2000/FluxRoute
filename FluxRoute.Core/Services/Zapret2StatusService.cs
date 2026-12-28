@@ -96,7 +96,18 @@ public sealed class Zapret2StatusService : IZapret2StatusService
 
         var result = await _processHost.StopAsync(ct).ConfigureAwait(false);
         if (result.Success)
+        {
             _current = Zapret2StatusSnapshot.Stopped(result.Message);
+        }
+        else
+        {
+            _current = _current with
+            {
+                Status = ProtectionStatus.Error,
+                DiagnosticMessage = result.Message,
+                CheckedAt = DateTimeOffset.Now
+            };
+        }
 
         return result;
     }
@@ -161,13 +172,18 @@ public sealed class Zapret2StatusService : IZapret2StatusService
 
     private static IReadOnlyList<Zapret2ComponentCheck> CreateChecks(Zapret2HealthInput input)
     {
-        var engineState = input.Winws2Running
-            ? ProtectionCheckState.Healthy
-            : input.UserStopped ? ProtectionCheckState.Stopped : ProtectionCheckState.Error;
+        var engineState = !input.Winws2StateKnown
+            ? ProtectionCheckState.Unknown
+            : input.Winws2Running
+                ? ProtectionCheckState.Healthy
+                : input.UserStopped ? ProtectionCheckState.Stopped : ProtectionCheckState.Error;
 
         return [
             new("winws2", "winws2", engineState,
-                input.Winws2Running ? "Процесс запущен." : input.UserStopped ? "Процесс остановлен пользователем." : "Процесс не найден."),
+                !input.Winws2StateKnown ? "Не удалось безопасно проверить процессы winws2."
+                    : input.Winws2Running ? "Процесс запущен."
+                    : input.UserStopped ? "Процесс остановлен пользователем."
+                    : "Процесс не найден."),
             new("windivert", "WinDivert", ToState(input.WinDivertAvailable),
                 input.WinDivertAvailable ? "Драйвер и библиотека доступны." : "WinDivert недоступен."),
             new("profile", "Активный профиль", ToState(input.ProfileLoaded && input.StrategyActive),
@@ -192,6 +208,7 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         ProtectionStatus.Repairing => "Выполняется автоматическое восстановление…",
         ProtectionStatus.Healthy => "Все проверки Zapret2 пройдены.",
         ProtectionStatus.Degraded => "winws2 работает, но часть проверок не пройдена.",
+        _ when !input.Winws2StateKnown => "Не удалось безопасно проверить процесс winws2.",
         _ when !input.WinDivertAvailable => "WinDivert недоступен.",
         _ when !input.Winws2Running => "winws2 не запущен или завершился.",
         _ when input.CriticalLogErrors => $"Критическая ошибка в логах{(string.IsNullOrWhiteSpace(logPath) ? "." : $": {logPath}")}",
@@ -207,6 +224,8 @@ public static class ProtectionStatusEvaluator
             return ProtectionStatus.Repairing;
         if (input.IsStarting)
             return ProtectionStatus.Starting;
+        if (!input.Winws2StateKnown)
+            return ProtectionStatus.Error;
         if (input.UserStopped)
             return ProtectionStatus.Stopped;
         if (!input.Winws2Running || !input.WinDivertAvailable || !input.ProfileLoaded || !input.StrategyActive || input.CriticalLogErrors)
