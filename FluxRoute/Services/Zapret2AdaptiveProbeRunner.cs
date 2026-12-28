@@ -652,8 +652,14 @@ throw 'Параметр TCP timestamps недоступен.'
             .Select(handler => $"assert(type(_G['{handler}'])=='function','missing Lua handler {handler}')")
             .ToList();
 
-        // Stock TLS blobs such as fake_default_tls are registered by the native C engine,
-        // not exposed as Lua globals. Do not query _G for them; the real probe validates use.
+        // Zapret2 lua_init() runs lua_init_blobs() before lua_init_scripts(); the C engine
+        // exports built-in blobs (including fake_default_tls) into Lua globals with lua_setglobal.
+        if (recipe.StockTlsPattern)
+        {
+            assertions.Add(
+                "assert(type(_G['fake_default_tls'])=='string','missing built-in TLS blob fake_default_tls')");
+        }
+
         return assertions;
     }
 
