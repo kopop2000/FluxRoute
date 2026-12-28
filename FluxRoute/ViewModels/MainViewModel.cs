@@ -187,8 +187,7 @@ public partial class MainViewModel : ObservableObject
     /// пока процесс движка жив, блокировка не снимается (ревью 13).
     /// </summary>
     internal bool HasOwnedProtectionProcesses =>
-        CollectOwnedProtectionProcesses().Count > 0
-        || OwnedProcessPolicy.CheckOwnership([EngineBinDir], "winws").MayBeOwned
+        OwnedProcessPolicy.CheckOwnership([EngineBinDir], "winws").MayBeOwned
         || IsZapret2Running;
 
     /// <summary>Имена шагов завершения в порядке выполнения — для тестов production-последовательности.</summary>
