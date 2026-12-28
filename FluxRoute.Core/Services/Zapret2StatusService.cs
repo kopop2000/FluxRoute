@@ -211,6 +211,7 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         _ when !input.Winws2StateKnown => "Не удалось безопасно проверить процесс winws2.",
         _ when !input.WinDivertAvailable => "WinDivert недоступен.",
         _ when !input.Winws2Running => "winws2 не запущен или завершился.",
+        _ when !input.StrategyActive => "Процесс winws2 найден, но FluxRoute не может подтвердить активность выбранного профиля.",
         _ when input.CriticalLogErrors => $"Критическая ошибка в логах{(string.IsNullOrWhiteSpace(logPath) ? "." : $": {logPath}")}",
         _ => "Критическая проверка Zapret2 не пройдена."
     };
