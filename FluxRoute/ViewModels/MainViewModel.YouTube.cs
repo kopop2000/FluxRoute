@@ -40,11 +40,27 @@ public partial class MainViewModel
 
             var buffer = telemetry.BufferedAheadSeconds.ToString("0.0", CultureInfo.CurrentCulture);
             var stalls = telemetry.StallCount.ToString(CultureInfo.CurrentCulture);
+            var rebuffering = telemetry.RebufferingSeconds.ToString("0.0", CultureInfo.CurrentCulture);
+            var startup = telemetry.StartupDelayMilliseconds is { } startupMilliseconds
+                ? $" · старт {(startupMilliseconds / 1000).ToString("0.0", CultureInfo.CurrentCulture)} с"
+                : string.Empty;
+            var frames = telemetry.TotalVideoFrames > 0
+                ? $" · пропущено {telemetry.DroppedVideoFrames.ToString("0", CultureInfo.CurrentCulture)}/{telemetry.TotalVideoFrames.ToString("0", CultureInfo.CurrentCulture)} кадров"
+                : string.Empty;
             var throughput = telemetry.SegmentBytesPerSecond is { } bytesPerSecond
                 ? $" · сегменты {TrafficSpeedFormatter.Format(bytesPerSecond)}"
-                : " · скорость сегментов скрыта браузером";
+                : telemetry.SegmentCount > 0
+                    ? " · размер сегментов скрыт браузером"
+                    : " · новых сегментов нет";
+            var protocol = !string.IsNullOrWhiteSpace(telemetry.TransportProtocol)
+                && !string.Equals(telemetry.TransportProtocol, "unknown", StringComparison.OrdinalIgnoreCase)
+                ? $" · {telemetry.TransportProtocol}"
+                : string.Empty;
+            var title = string.IsNullOrWhiteSpace(telemetry.VideoTitle)
+                ? string.Empty
+                : $" · {telemetry.VideoTitle}";
 
-            return $"YouTube · {state} · {resolution} · буфер {buffer} с · зависания {stalls}{throughput}";
+            return $"YouTube{title} · {state} · {resolution} · буфер {buffer} с · зависания {stalls} · повторная загрузка {rebuffering} с{startup}{frames}{throughput}{protocol}";
         }
     }
 

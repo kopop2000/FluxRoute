@@ -149,15 +149,38 @@ internal static class Program
         ChannelReader<byte[]> queue,
         CancellationToken cancellationToken)
     {
-        await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-
-        await foreach (var payload in queue.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        while (!cancellationToken.IsCancellationRequested)
         {
-            var header = new byte[sizeof(int)];
-            BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
-            await pipe.WriteAsync(header, cancellationToken).ConfigureAwait(false);
-            await pipe.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-            await pipe.FlushAsync(cancellationToken).ConfigureAwait(false);
+            if (!pipe.IsConnected)
+                await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                await foreach (var payload in queue.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    var header = new byte[sizeof(int)];
+                    BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
+                    await pipe.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+                    await pipe.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+                    await pipe.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return;
+            }
+            catch (IOException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // FluxRoute мог перезапуститься. Сохраняем Native Messaging порт и ждём
+                // следующего локального подключения приложения.
+                try
+                {
+                    if (pipe.IsConnected)
+                        pipe.Disconnect();
+                }
+                catch (InvalidOperationException)
+                {
+                    // Канал уже отключён.
+                }
+            }
         }
     }
 

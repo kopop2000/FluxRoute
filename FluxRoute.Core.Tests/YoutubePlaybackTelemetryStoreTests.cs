@@ -28,7 +28,7 @@ public sealed class YoutubePlaybackTelemetryStoreTests
         var accepted = store.TryAccept(telemetry, out var reason);
 
         Assert.False(accepted);
-        Assert.Contains("схемы", reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("схемы", reason);
         Assert.Null(store.Current);
     }
 
@@ -41,7 +41,7 @@ public sealed class YoutubePlaybackTelemetryStoreTests
         var accepted = store.TryAccept(telemetry, out var reason);
 
         Assert.False(accepted);
-        Assert.Contains("Числовые", reason, StringComparison.Ordinal);
+        Assert.Contains("Числовые", reason);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class YoutubePlaybackTelemetryStoreTests
 
         Assert.True(store.TryAccept(first, out _));
         Assert.False(store.TryAccept(older, out var reason));
-        Assert.Contains("старее", reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("старее", reason);
     }
 
     [Fact]

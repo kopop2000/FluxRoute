@@ -112,7 +112,8 @@
         playbackErrorCount = 0;
         startupDelayMs = null;
         startupWasAlreadyComplete = video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
-            && !video.paused;
+            && !video.paused
+            && video.currentTime > 0.1;
         segmentBytesSinceSample = 0;
         segmentCountSinceSample = 0;
         segmentSizesVisibleSinceSample = false;
@@ -147,6 +148,11 @@
             const host = resourceUrl.hostname.toLowerCase();
             const isGoogleVideo = host === "googlevideo.com" || host.endsWith(".googlevideo.com");
             if (!isGoogleVideo || !resourceUrl.pathname.includes("/videoplayback")) {
+                return;
+            }
+
+            if (sessionStartedAt > 0
+                && performance.timeOrigin + entry.startTime < sessionStartedAt) {
                 return;
             }
 
