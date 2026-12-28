@@ -54,6 +54,12 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task RepairZapret2Async()
     {
+        if (_youtubeLabEngineInstallInProgress)
+        {
+            AddZapret2Log("Восстановление недоступно: выполняется установка комплекта Zapret2.");
+            return;
+        }
+
         if (_zapret2RecoveryService is null)
             return;
 
@@ -75,6 +81,12 @@ public partial class MainViewModel
 
     private async Task StartZapret2Async()
     {
+        if (_youtubeLabEngineInstallInProgress)
+        {
+            AddZapret2Log("Запуск недоступен: выполняется установка комплекта Zapret2.");
+            return;
+        }
+
         if (_zapret2StatusService is null)
         {
             AddZapret2Log("Сервис состояния Zapret2 не зарегистрирован.");
