@@ -105,6 +105,7 @@ public partial class MainViewModel
 
         OnPropertyChanged(nameof(YouTubeLabEngineInstalled));
         OnPropertyChanged(nameof(YouTubeLabEngineStatusText));
+        InstallZapret2EngineCommand.NotifyCanExecuteChanged();
         StartYouTubeLabCommand.NotifyCanExecuteChanged();
     }
 
