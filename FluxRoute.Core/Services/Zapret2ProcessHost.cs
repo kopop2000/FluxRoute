@@ -10,10 +10,11 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
     private readonly ILogger<Zapret2ProcessHost> _logger;
     private readonly HashSet<int> _ownedProcessIds = [];
     private readonly object _ownershipGate = new();
+    private readonly SemaphoreSlim _operationGate = new(1, 1);
 
     public Zapret2ProcessHost(ILogger<Zapret2ProcessHost> logger)
     {
-        _logger = logger;
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     public Zapret2ProcessSnapshot Snapshot()
@@ -23,9 +24,24 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
             var ids = Process.GetProcessesByName("winws2")
                 .Select(process =>
                 {
-                    try { return process.HasExited ? 0 : process.Id; }
-                    catch { return 0; }
-                    finally { process.Dispose(); }
+                    try
+                    {
+                        return process.HasExited ? 0 : process.Id;
+                    }
+                    catch (ArgumentException)
+                    {
+                        // Процесс успел завершиться после перечисления.
+                        return 0;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Процесс успел завершиться между проверкой и чтением PID.
+                        return 0;
+                    }
+                    finally
+                    {
+                        process.Dispose();
+                    }
                 })
                 .Where(id => id > 0)
                 .Distinct()
@@ -39,10 +55,14 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
                     ? $"Найдено процессов winws2: {ids.Length}."
                     : "Процесс winws2 не найден.");
         }
-        catch (Exception ex)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            _logger.LogWarning(ex, "Не удалось получить состояние процесса winws2.");
-            return new Zapret2ProcessSnapshot(false, Array.Empty<int>(), "Не удалось проверить winws2.");
+            _logger.LogWarning(exception, "Не удалось получить состояние процесса winws2; запуск будет заблокирован.");
+            return new Zapret2ProcessSnapshot(
+                false,
+                Array.Empty<int>(),
+                "Невозможно безопасно проверить процессы winws2. Повторите проверку с правами администратора.",
+                IsKnown: false);
         }
     }
 
@@ -56,11 +76,19 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
         if (string.IsNullOrWhiteSpace(request.WorkingDirectory) || !Directory.Exists(request.WorkingDirectory))
             return new(false, $"Рабочая папка Zapret2 не найдена: {request.WorkingDirectory}");
 
-        if (Snapshot().IsRunning)
-            return new(false, "Процесс winws2 уже запущен.");
-
+        var gateAcquired = false;
         try
         {
+            await _operationGate.WaitAsync(ct).ConfigureAwait(false);
+            gateAcquired = true;
+
+            var snapshot = Snapshot();
+            if (!snapshot.IsKnown)
+                return new(false, snapshot.Detail);
+
+            if (snapshot.IsRunning)
+                return new(false, "Процесс winws2 уже запущен.");
+
             ct.ThrowIfCancellationRequested();
             var process = await Task.Run(() =>
             {
@@ -86,67 +114,108 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
             process.Dispose();
             lock (_ownershipGate)
                 _ownedProcessIds.Add(processId);
-            _logger.LogInformation("Запущен winws2, PID: {ProcessId}, профиль: {Profile}", processId, request.ActiveProfile);
+
+            _logger.LogInformation(
+                "Запущен winws2, PID: {ProcessId}, профиль: {Profile}",
+                processId,
+                request.ActiveProfile);
+
+            if (ct.IsCancellationRequested)
+            {
+                // Отмена могла прийти сразу после Process.Start. PID уже зарегистрирован,
+                // поэтому останавливаем именно свой процесс до освобождения operation gate.
+                await StopOwnedProcessAsync(processId, CancellationToken.None).ConfigureAwait(false);
+                return new(false, "Запуск winws2 отменён.");
+            }
+
             return new(true, $"winws2 запущен, PID: {processId}.", processId);
         }
         catch (OperationCanceledException)
         {
             return new(false, "Запуск winws2 отменён.");
         }
-        catch (Exception ex)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            _logger.LogError(ex, "Ошибка запуска winws2.");
-            return new(false, $"Ошибка запуска winws2: {ex.Message}");
+            _logger.LogError(exception, "Ошибка запуска winws2.");
+            return new(false, $"Ошибка запуска winws2: {exception.Message}");
+        }
+        finally
+        {
+            if (gateAcquired)
+                _operationGate.Release();
         }
     }
 
     public async Task<Zapret2OperationResult> StopAsync(CancellationToken ct = default)
     {
+        var gateAcquired = false;
         try
         {
+            await _operationGate.WaitAsync(ct).ConfigureAwait(false);
+            gateAcquired = true;
+
             int[] ownedProcessIds;
             lock (_ownershipGate)
                 ownedProcessIds = _ownedProcessIds.ToArray();
 
             var stopped = 0;
-
             foreach (var processId in ownedProcessIds)
             {
                 ct.ThrowIfCancellationRequested();
-                try
-                {
-                    using var process = Process.GetProcessById(processId);
-                    if (!process.HasExited)
-                    {
-                        process.Kill(entireProcessTree: true);
-                        await process.WaitForExitAsync(ct).ConfigureAwait(false);
-                        stopped++;
-                    }
-                }
-                catch (ArgumentException)
-                {
-                    // Процесс уже завершился.
-                }
-                catch (InvalidOperationException)
-                {
-                    // Процесс мог завершиться между проверкой и остановкой.
-                }
+                if (await StopOwnedProcessAsync(processId, ct).ConfigureAwait(false))
+                    stopped++;
             }
 
             lock (_ownershipGate)
-                _ownedProcessIds.Clear();
+            {
+                foreach (var processId in ownedProcessIds)
+                    _ownedProcessIds.Remove(processId);
+            }
 
             _logger.LogInformation("Остановлено процессов winws2: {Count}.", stopped);
-            return new(true, stopped == 0 ? "Активный winws2 не найден." : $"Остановлено процессов winws2: {stopped}.");
+            return new(
+                true,
+                stopped == 0
+                    ? "Собственные активные процессы winws2 не найдены."
+                    : $"Остановлено собственных процессов winws2: {stopped}.");
         }
         catch (OperationCanceledException)
         {
             return new(false, "Остановка winws2 отменена.");
         }
-        catch (Exception ex)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            _logger.LogError(ex, "Ошибка остановки winws2.");
-            return new(false, $"Ошибка остановки winws2: {ex.Message}");
+            _logger.LogError(exception, "Ошибка остановки winws2.");
+            return new(false, $"Ошибка остановки winws2: {exception.Message}");
+        }
+        finally
+        {
+            if (gateAcquired)
+                _operationGate.Release();
+        }
+    }
+
+    private async Task<bool> StopOwnedProcessAsync(int processId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            if (process.HasExited)
+                return false;
+
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            // Процесс уже завершился.
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            // Процесс мог завершиться между проверкой и остановкой.
+            return false;
         }
     }
 }
