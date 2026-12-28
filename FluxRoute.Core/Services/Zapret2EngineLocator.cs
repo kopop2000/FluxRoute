@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace FluxRoute.Core.Services;
@@ -19,15 +20,21 @@ public static class Zapret2EngineLocator
         "5f828239310fed0da587bc09eaa22742615b2a85cf41f55ff28128e22231c6de";
     private const long PinnedArchiveBytes = 19_522_338;
 
-    public static IReadOnlyList<string> PinnedRuntimeFiles { get; } = Array.AsReadOnly(new[]
-    {
-        "winws2.exe",
-        "cygwin1.dll",
-        "WinDivert.dll",
-        "WinDivert64.sys",
-        "lua/zapret-lib.lua",
-        "lua/zapret-antidpi.lua"
-    });
+    // Git blob IDs from the exact pinned upstream commit. These are compiled into FluxRoute,
+    // so editing both an installed file and its writable manifest cannot make a replacement trusted.
+    private static readonly IReadOnlyDictionary<string, string> PinnedRuntimeFileGitSha1 =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["winws2.exe"] = "8ffd2def2df7dc3e8b1623fdb9a67a94e916fa21",
+            ["cygwin1.dll"] = "1bb2e05c6d5458ad7987859a17172b635e87b9c5",
+            ["WinDivert.dll"] = "2c55eeb6921351a6cad292a900f4b8d7d41c4bcc",
+            ["WinDivert64.sys"] = "218ccaf423ef0a67696226f9ef3a09149e4441d0",
+            ["lua/zapret-lib.lua"] = "c954afd0718534f2eb49d67f08a291e325f68cb1",
+            ["lua/zapret-antidpi.lua"] = "80f372a63774ca10ce85fd7dcd5d1e95c3f5bfb7"
+        };
+
+    public static IReadOnlyList<string> PinnedRuntimeFiles { get; } =
+        Array.AsReadOnly(PinnedRuntimeFileGitSha1.Keys.ToArray());
 
     public static string GetInstallDirectory(string? localAppDataRoot = null)
     {
@@ -150,6 +157,13 @@ public static class Zapret2EngineLocator
                 {
                     return false;
                 }
+
+                // Re-check the file against the immutable upstream Git object ID, not only
+                // the writable local manifest, to detect replacement of both file and manifest.
+                var expectedGitSha1 = PinnedRuntimeFileGitSha1[relativePath];
+                var actualGitSha1 = ComputeGitBlobSha1(filePath);
+                if (!string.Equals(actualGitSha1, expectedGitSha1, StringComparison.Ordinal))
+                    return false;
             }
 
             return true;
@@ -163,6 +177,28 @@ public static class Zapret2EngineLocator
         {
             return false;
         }
+    }
+
+    private static string ComputeGitBlobSha1(string path)
+    {
+        var length = new FileInfo(path).Length;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        var header = Encoding.ASCII.GetBytes($"blob {length}\\0");
+        hash.AppendData(header);
+
+        using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize: 64 * 1024,
+            options: FileOptions.SequentialScan);
+        var buffer = new byte[64 * 1024];
+        int bytesRead;
+        while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
+            hash.AppendData(buffer, 0, bytesRead);
+
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
     private static bool HasString(JsonElement element, string propertyName, string expected) =>
