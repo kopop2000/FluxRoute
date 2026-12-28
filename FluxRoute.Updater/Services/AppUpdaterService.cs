@@ -724,6 +724,10 @@ public class AppUpdaterService : IAppUpdaterService
                 .BuildEnginePinExistsCommand(extractedSourceDir);
             var enginePinRobocopyCommand = FluxRoute.Core.Services.AppUpdateCopyPolicy
                 .BuildEnginePinRobocopyCommand(extractedSourceDir, exeDir);
+            var zapret2EngineSourceExistsCommand = FluxRoute.Core.Services.AppUpdateCopyPolicy
+                .BuildZapret2EngineSourceExistsCommand(extractedSourceDir);
+            var zapret2EngineInstallIfMissingCommand = FluxRoute.Core.Services.AppUpdateCopyPolicy
+                .BuildZapret2EngineInstallIfMissingCommand(extractedSourceDir, exeDir);
 
             // ═══ v1.7.2 (issue #100): аргументы копирования берём из общего правила обновления,
             // чтобы portable и installer исключали один и тот же набор (engine/ и mods/).
@@ -769,6 +773,9 @@ public class AppUpdaterService : IAppUpdaterService
                 robocopy {enginePinRobocopyCommand}
                 set "engine_pin_copy_code=%ERRORLEVEL%"
                 if %engine_pin_copy_code% GEQ 8 goto update_abort_engine_pin
+                {zapret2EngineSourceExistsCommand}
+                echo [FluxRoute Updater] Устанавливаем закреплённый комплект Zapret2 только если winws2.exe отсутствует...
+                {zapret2EngineInstallIfMissingCommand}
                 echo [FluxRoute Updater] Обновляем время изменения файлов пакета (чтобы robocopy не пропустил их)...
                 {touchSourceCommand}
                 echo [FluxRoute Updater] Устанавливаем v{update.Version}...
@@ -789,7 +796,11 @@ public class AppUpdaterService : IAppUpdaterService
                     echo [FluxRoute Updater] Внимание: engine\bin\WinDivert64.sys не найден — обновите движок Flowseal в приложении.
                     timeout /t 8 /nobreak > nul
                 )
-                echo [FluxRoute Updater] Файлы приложения обновлены (engine/ и mods/ сохранены).
+                if not exist "{exeDir}\engine2\winws2.exe" (
+                    echo [FluxRoute Updater] ОШИБКА: закреплённый комплект Zapret2 не установлен. YouTube Adaptive Lab будет недоступен.
+                    timeout /t 8 /nobreak > nul
+                )
+                echo [FluxRoute Updater] Файлы приложения обновлены; engine/, engine2/ и mods/ сохранены.
                 echo [FluxRoute Updater] Очищаем временные файлы...
                 del /F /Q "{tempZip}" > nul 2>&1
                 rd /S /Q "{tempDir}" > nul 2>&1
@@ -804,6 +815,14 @@ public class AppUpdaterService : IAppUpdaterService
                 rd /S /Q "{tempDir}" > nul 2>&1
                 start "" "{newExePath}"
                 start "" cmd /c "echo [FluxRoute Updater] Пакет не содержит доступный engine\flowseal-pin.txt или не удалось скопировать его. & timeout /t 25 /nobreak > nul"
+                exit /b 1
+
+                :update_abort_zapret2_engine
+                echo [FluxRoute Updater] Не удалось установить pinned Zapret2 runtime. Приложение не обновлено.
+                del /F /Q "{tempZip}" > nul 2>&1
+                rd /S /Q "{tempDir}" > nul 2>&1
+                start "" "{newExePath}"
+                start "" cmd /c "echo [FluxRoute Updater] Пакет не содержит engine2\winws2.exe или его копирование завершилось ошибкой. & timeout /t 25 /nobreak > nul"
                 exit /b 1
                 """;
 
