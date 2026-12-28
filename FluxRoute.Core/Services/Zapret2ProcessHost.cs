@@ -349,12 +349,16 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
             // FluxRoute instance can be adopted by exact engine path before we capture
             // the list of handles to stop.
             var beforeStop = Snapshot();
-            if (!beforeStop.IsKnown)
-                return new(false, beforeStop.Detail);
 
             OwnedProcessIdentity[] ownedProcesses;
             lock (_ownershipGate)
                 ownedProcesses = _ownedProcesses.Values.ToArray();
+
+            // Even when system-wide enumeration is temporarily unavailable, stop
+            // processes for which this host already holds an exact Process handle.
+            // If no owned handle exists, unknown state must remain a hard failure.
+            if (!beforeStop.IsKnown && ownedProcesses.Length == 0)
+                return new(false, beforeStop.Detail);
 
             var stopped = 0;
             foreach (var identity in ownedProcesses)
