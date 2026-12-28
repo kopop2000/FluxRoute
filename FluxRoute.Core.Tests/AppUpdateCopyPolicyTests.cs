@@ -75,6 +75,26 @@ public sealed class AppUpdateCopyPolicyTests : IDisposable
     }
 
     [Fact]
+    public void BuildZapret2EngineInstallIfMissingCommand_CopiesOnlyWhenWinws2IsMissing()
+    {
+        var command = AppUpdateCopyPolicy.BuildZapret2EngineInstallIfMissingCommand(
+            @"C:\Source%Build", @"C:\Target&Install");
+
+        Assert.Contains(@"if not exist ""C:\Target&Install\engine2\winws2.exe""", command, StringComparison.Ordinal);
+        Assert.Contains(@"robocopy ""C:\Source%%Build\engine2"" ""C:\Target&Install\engine2""", command, StringComparison.Ordinal);
+        Assert.Contains("if errorlevel 8 goto update_abort_zapret2_engine", command, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildZapret2EngineSourceExistsCommand_RequiresBundledWinws2()
+    {
+        var command = AppUpdateCopyPolicy.BuildZapret2EngineSourceExistsCommand(@"C:\Source%Build");
+
+        Assert.Contains(@"C:\Source%%Build\engine2\winws2.exe", command, StringComparison.Ordinal);
+        Assert.Contains("goto update_abort_zapret2_engine", command, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BuildTouchSourceCommand_EscapesPercentForBatch()
     {
         var command = AppUpdateCopyPolicy.BuildTouchSourceCommand(@"C:\Apps\%TEMP%\FluxRoute");
