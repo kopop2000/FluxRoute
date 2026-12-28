@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - master
+      - feature/youtube-live-telemetry
   pull_request:
   workflow_dispatch:
 
