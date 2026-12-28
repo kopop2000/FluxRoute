@@ -17,6 +17,44 @@ public sealed class AdaptiveOptimizationJournalTests
     }
 
     [Fact]
+    public async Task DisposeAsync_IsIdempotent_AndRejectsFutureWrites()
+    {
+        var runId = DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss")
+            + "_" + Guid.NewGuid().ToString("N")[..8];
+        var root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FluxRoute",
+            "adaptive-logs",
+            runId);
+        var journal = AdaptiveOptimizationJournal.Create(runId);
+
+        try
+        {
+            await journal.WriteAsync(
+                runId,
+                AdaptiveOptimizationPhase.Preflight,
+                AdaptiveLogLevel.Information,
+                "BEFORE_DISPOSE",
+                "Journal remains writable before disposal.");
+
+            await journal.DisposeAsync();
+            await journal.DisposeAsync();
+
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => journal.WriteAsync(
+                runId,
+                AdaptiveOptimizationPhase.Preflight,
+                AdaptiveLogLevel.Information,
+                "AFTER_DISPOSE",
+                "This event must not be written."));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Create_AcceptsGeneratedRunIdFormat_AndWritesBothLogs()
     {
         var runId = DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss")
