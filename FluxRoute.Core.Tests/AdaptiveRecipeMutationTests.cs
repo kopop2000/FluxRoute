@@ -76,12 +76,14 @@ public sealed class AdaptiveRecipeMutationTests
 
         var mutations = Zapret2RecipeMutationGenerator.Generate(recipe, 32).ToList();
 
-        Assert.DoesNotContain(mutations, mutation =>
-            mutation.Arguments[0].Contains(":seqovl=", StringComparison.Ordinal));
-        Assert.DoesNotContain(mutations, mutation =>
-            mutation.Arguments[4].Contains(":seqovl=", StringComparison.Ordinal));
-        Assert.DoesNotContain(mutations, mutation =>
-            mutation.Arguments[5].Contains(":seqovl=", StringComparison.Ordinal));
+        Assert.All(mutations, mutation =>
+        {
+            // These values must be preserved exactly; only numeric seqovl values on supported
+            // handlers (multisplit, fakedsplit and tcpseg) may be changed.
+            Assert.Equal(recipe.Arguments[0], mutation.Arguments[0]);
+            Assert.Equal(recipe.Arguments[4], mutation.Arguments[4]);
+            Assert.Equal(recipe.Arguments[5], mutation.Arguments[5]);
+        });
 
         Assert.Contains(mutations, mutation =>
             mutation.Arguments[1].Contains(":seqovl=256", StringComparison.Ordinal)

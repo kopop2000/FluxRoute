@@ -461,13 +461,29 @@ public sealed class InstallerPackageContractTests
         // (проверено сборкой installer'а при ревью 1.7.2).
         var iss = ReadIss();
 
+        var requiredPayloads = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            @"..\publish\Resources\Zapret2\*",
+            @"..\publish\ChromeExtension\*",
+            @"..\publish\chrome-native-host\*"
+        };
+
         foreach (var entry in GetFileEntries(iss))
         {
             var source = GetParameter(entry, "Source");
-            if (source.Equals("..\\publish\\*", StringComparison.OrdinalIgnoreCase))
-                continue; // корневые файлы приложения есть всегда
+            var flags = GetParameter(entry, "Flags");
+            var isRequiredPayload = source.Equals(@"..\publish\*", StringComparison.OrdinalIgnoreCase)
+                || requiredPayloads.Contains(source);
 
-            Assert.Contains("skipifsourcedoesntexist", GetParameter(entry, "Flags"), StringComparison.OrdinalIgnoreCase);
+            if (isRequiredPayload)
+            {
+                // Root files and Adaptive Lab/Native Host payloads are mandatory for a valid release.
+                Assert.DoesNotContain("skipifsourcedoesntexist", flags, StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+
+            // Locale, optional engine/mod folders and the bundled pin can legitimately be absent.
+            Assert.Contains("skipifsourcedoesntexist", flags, StringComparison.OrdinalIgnoreCase);
         }
     }
 

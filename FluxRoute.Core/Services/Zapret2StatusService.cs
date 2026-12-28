@@ -216,13 +216,17 @@ public sealed class Zapret2StatusService : IZapret2StatusService
     private void PublishFailureSnapshot(string message)
     {
         var snapshot = ReadProcessSnapshotSafely();
+        var diagnosticMessage = snapshot.IsKnown || string.IsNullOrWhiteSpace(snapshot.DiagnosticMessage)
+            ? message
+            : $"{message} {snapshot.DiagnosticMessage}";
+
         _current = _current with
         {
             Status = ProtectionStatus.Error,
             Winws2Running = snapshot.IsRunning,
             Winws2StateKnown = snapshot.IsKnown,
             StrategyActive = snapshot.IsProfileConfirmed,
-            DiagnosticMessage = message,
+            DiagnosticMessage = diagnosticMessage,
             CheckedAt = DateTimeOffset.Now
         };
     }

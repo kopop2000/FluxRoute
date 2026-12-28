@@ -382,18 +382,20 @@ throw 'Параметр TCP timestamps недоступен.'
 
             failureStage = "YouTubePage";
             var pageResult = await GetYoutubePageAsync(client, metrics, timeoutCts.Token).ConfigureAwait(false);
-            if (!pageResult.Success)
+            var pageHtml = pageResult.Html;
+            if (!pageResult.Success || pageHtml is null)
             {
                 return metrics.Build() with
                 {
                     FailureStage = pageResult.FailureStage ?? "YouTubePage",
                     FailureReason = pageResult.FailureReason
+                        ?? "YouTube did not return HTML content for the landing page."
                 };
             }
 
             IReadOnlyList<string> videoIds = !string.IsNullOrWhiteSpace(fixedVideoId)
                 ? new[] { fixedVideoId! }
-                : ExtractVideoIds(pageResult.Html);
+                : ExtractVideoIds(pageHtml);
 
             if (videoIds.Count == 0)
                 videoIds = ["M7lc1UVf-VE", "aqz-KE-bpKQ"];

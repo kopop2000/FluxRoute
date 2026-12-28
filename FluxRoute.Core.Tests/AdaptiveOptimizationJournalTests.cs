@@ -81,8 +81,8 @@ public sealed class AdaptiveOptimizationJournalTests
                     "Journal write test",
                     new Dictionary<string, object?> { ["attempt"] = 1 });
 
-                var text = await File.ReadAllTextAsync(journal.TextLogPath);
-                var events = await File.ReadAllTextAsync(journal.EventsLogPath);
+                var text = await ReadSharedTextAsync(journal.TextLogPath);
+                var events = await ReadSharedTextAsync(journal.EventsLogPath);
 
                 Assert.Contains("TEST_EVENT", text, StringComparison.Ordinal);
                 Assert.Contains("Journal write test", text, StringComparison.Ordinal);
@@ -96,4 +96,17 @@ public sealed class AdaptiveOptimizationJournalTests
                 Directory.Delete(root, recursive: true);
         }
     }
+    private static async Task<string> ReadSharedTextAsync(string path)
+    {
+        await using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite,
+            bufferSize: 4096,
+            options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync();
+    }
+
 }
