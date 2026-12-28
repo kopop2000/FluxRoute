@@ -123,7 +123,7 @@ begin
   if not Zapret2EngineDirectoryProbed then
   begin
     Zapret2EngineDirectoryProbed := True;
-    Zapret2EngineDirectoryAbsent := not DirExists(ExpandConstant('{app}\engine2'));
+    Zapret2EngineDirectoryAbsent := not FileExists(ExpandConstant('{app}\engine2\winws2.exe'));
   end;
 
   Result := Zapret2EngineDirectoryAbsent;
