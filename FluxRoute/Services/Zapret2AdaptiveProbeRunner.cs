@@ -206,6 +206,11 @@ throw 'Параметр TCP timestamps недоступен.'
         {
             throw;
         }
+        catch (ProbeCleanupException)
+        {
+            // Продолжать подбор с незавершённым PowerShell-процессом нельзя.
+            throw;
+        }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             _logger.LogWarning(exception, "Состояние TCP timestamps не определено; рецепты, которым они нужны, будут пропущены.");
@@ -1186,7 +1191,7 @@ throw 'Параметр TCP timestamps недоступен.'
         {
             if (!process.HasExited)
             {
-                throw new InvalidOperationException(
+                throw new ProbeCleanupException(
                     $"Не удалось завершить вспомогательный процесс PowerShell после {operation}. Следующая сетевая проба запрещена.",
                     exception);
             }
@@ -1221,6 +1226,14 @@ throw 'Параметр TCP timestamps недоступен.'
             exception is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
         {
             // Процесс завершился между проверкой и остановкой либо Windows отказала в остановке.
+        }
+    }
+
+    private sealed class ProbeCleanupException : InvalidOperationException
+    {
+        public ProbeCleanupException(string message, Exception innerException)
+            : base(message, innerException)
+        {
         }
     }
 
