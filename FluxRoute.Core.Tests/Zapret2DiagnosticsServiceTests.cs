@@ -25,7 +25,7 @@ public sealed class Zapret2DiagnosticsServiceTests
             processHost.Object,
             Mock.Of<IConnectivityChecker>(),
             trafficMonitor: null,
-            Mock.Of<ILogger<Zapret2DiagnosticsService>>());
+            logger: Mock.Of<ILogger<Zapret2DiagnosticsService>>());
 
         var health = await service.CollectAsync(
             sandbox.Path,
