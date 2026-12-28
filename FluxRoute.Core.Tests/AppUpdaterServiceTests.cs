@@ -199,7 +199,7 @@ public sealed class AppUpdaterServiceTests
         var url = svc.GetPreferredDownloadUrl(update);
 
         Assert.Equal(
-            "https://github.com/klondike0x/FluxRoute/releases/download/v1.7.1/FluxRoute-v1.7.1-installer.exe",
+            "https://github.com/kopop2000/FluxRoute/releases/download/v1.7.1/FluxRoute-v1.7.1-installer.exe",
             url);
     }
 
