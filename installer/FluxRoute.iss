@@ -77,7 +77,6 @@ Source: "..\publish\zh-Hant\*"; DestDir: "{app}\zh-Hant"; Flags: ignoreversion r
 ; 3. Файлы движка и моды — только для НОВОЙ установки. На обновлении каталоги уже существуют,
 ;    и Check пропускает вложенный набор; только bundled pin выше копируется отдельно.
 Source: "..\publish\engine\*"; DestDir: "{app}\engine"; Check: EngineDirectoryMissing; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist skipifsourcedoesntexist
-Source: "..\publish\engine2\*"; DestDir: "{app}\engine2"; Check: Zapret2EngineDirectoryMissing; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist skipifsourcedoesntexist
 Source: "..\publish\mods\*"; DestDir: "{app}\mods"; Check: ModsDirectoryMissing; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist skipifsourcedoesntexist
 ; Pin — метаданные доверия Fluxseal, а не пользовательский файл движка: обновляется отдельно,
 ; остальные файлы существующего engine/ остаются нетронутыми.
@@ -104,8 +103,6 @@ var
   EngineDirectoryProbed: Boolean;
   ModsDirectoryAbsent: Boolean;
   ModsDirectoryProbed: Boolean;
-  Zapret2EngineDirectoryAbsent: Boolean;
-  Zapret2EngineDirectoryProbed: Boolean;
 
 function EngineDirectoryMissing: Boolean;
 begin
@@ -116,17 +113,6 @@ begin
   end;
 
   Result := EngineDirectoryAbsent;
-end;
-
-function Zapret2EngineDirectoryMissing: Boolean;
-begin
-  if not Zapret2EngineDirectoryProbed then
-  begin
-    Zapret2EngineDirectoryProbed := True;
-    Zapret2EngineDirectoryAbsent := not FileExists(ExpandConstant('{app}\engine2\winws2.exe'));
-  end;
-
-  Result := Zapret2EngineDirectoryAbsent;
 end;
 
 function ModsDirectoryMissing: Boolean;
