@@ -12,7 +12,7 @@ public sealed class Zapret2ProcessHostTests
     [Fact]
     public void Snapshot_ReturnsKnownStoppedState_WhenNoProcessExists()
     {
-        var host = new Zapret2ProcessHost(
+        using var host = new Zapret2ProcessHost(
             Mock.Of<ILogger<Zapret2ProcessHost>>(),
             _ => Array.Empty<Process>());
 
@@ -28,7 +28,7 @@ public sealed class Zapret2ProcessHostTests
     {
         using var currentProcess = Process.GetCurrentProcess();
         var expectedProcessId = currentProcess.Id;
-        var host = new Zapret2ProcessHost(
+        using var host = new Zapret2ProcessHost(
             Mock.Of<ILogger<Zapret2ProcessHost>>(),
             _ => [Process.GetCurrentProcess()]);
 
@@ -42,7 +42,7 @@ public sealed class Zapret2ProcessHostTests
     [Fact]
     public void Snapshot_ReturnsUnknownState_WhenWindowsProcessEnumerationFails()
     {
-        var host = new Zapret2ProcessHost(
+        using var host = new Zapret2ProcessHost(
             Mock.Of<ILogger<Zapret2ProcessHost>>(),
             _ => throw new Win32Exception("Access denied"));
 
@@ -61,7 +61,7 @@ public sealed class Zapret2ProcessHostTests
         var executable = Path.Combine(sandbox.Path, "winws2.exe");
         await File.WriteAllTextAsync(executable, "not an executable");
 
-        var host = new Zapret2ProcessHost(
+        using var host = new Zapret2ProcessHost(
             Mock.Of<ILogger<Zapret2ProcessHost>>(),
             _ => throw new Win32Exception("Access denied"));
 
