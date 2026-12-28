@@ -399,15 +399,23 @@ public partial class MainViewModel
         if (recipe is null || _youtubeLabStatusService is null || _zapret2StatusService is null)
             return;
 
+        // CanExecute is only a UI convenience. Re-check the active experiment inside the
+        // command so a delayed click cannot start a production profile between test probes.
+        if (_youtubeLabService?.Current.IsRunning == true || YouTubeLabStatus.IsRunning)
+        {
+            Logs.Add("[YouTube Lab] Применение запрещено: автономный подбор ещё выполняется.");
+            return;
+        }
+
         if (_youtubeLabEngineInstallInProgress)
         {
             Logs.Add("[YouTube Lab] Применение запрещено: выполняется установка Zapret2.");
             return;
         }
 
-        if (IsRunning || Zapret2Status.Winws2Running)
+        if (IsRunning || !Zapret2Status.Winws2StateKnown || Zapret2Status.Winws2Running)
         {
-            Logs.Add("[YouTube Lab] Применение отменено: сначала остановите уже работающую защиту.");
+            Logs.Add("[YouTube Lab] Применение отменено: остановите защиту и дождитесь подтверждённого состояния winws2.");
             return;
         }
 
