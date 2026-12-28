@@ -29,6 +29,8 @@ public sealed partial class Zapret2AdaptiveProbeRunner : IZapret2AdaptiveProbeRu
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     private readonly ILogger<Zapret2AdaptiveProbeRunner> _logger;
+    private readonly object _bundleGate = new();
+    private EngineBundle? _cachedBundle;
 
     public Zapret2AdaptiveProbeRunner(ILogger<Zapret2AdaptiveProbeRunner> logger)
     {
@@ -39,7 +41,7 @@ public sealed partial class Zapret2AdaptiveProbeRunner : IZapret2AdaptiveProbeRu
     {
         cancellationToken.ThrowIfCancellationRequested();
         EnsureNoCompetingEngine();
-        _ = FindBundle();
+        _ = FindBundle(forceRefresh: true);
         return Task.CompletedTask;
     }
 
@@ -1174,24 +1176,38 @@ throw 'Параметр TCP timestamps недоступен.'
         }
     }
 
-    private static EngineBundle FindBundle()
+    private EngineBundle FindBundle(bool forceRefresh = false)
     {
-        var root = Zapret2EngineLocator.FindEngineDirectory();
-        if (root is null)
+        lock (_bundleGate)
         {
-            throw new FileNotFoundException(
-                "Не найден совместимый Windows-комплект Zapret2. Установите официальный комплект кнопкой «Установить Zapret2» в YouTube Adaptive Lab. Legacy-папка engine/ (Zapret1) намеренно не используется.");
+            if (!forceRefresh
+                && _cachedBundle is { } cached
+                && Directory.Exists(cached.Root)
+                && File.Exists(cached.ExecutablePath))
+            {
+                return cached;
+            }
+
+            var root = Zapret2EngineLocator.FindEngineDirectory();
+            if (root is null)
+            {
+                _cachedBundle = null;
+                throw new FileNotFoundException(
+                    "Не найден совместимый Windows-комплект Zapret2. Установите официальный комплект кнопкой «Установить Zapret2» в YouTube Adaptive Lab. Legacy-папка engine/ (Zapret1) намеренно не используется.");
+            }
+
+            var executable = Zapret2EngineLocator.FindExecutablePath(root)
+                ?? throw new FileNotFoundException($"В каталоге Zapret2 не найден winws2.exe: {root}");
+            var luaDirectory = Path.Combine(root, "lua");
+
+            _cachedBundle = new EngineBundle(
+                root,
+                executable,
+                Path.GetDirectoryName(executable)!,
+                luaDirectory);
+
+            return _cachedBundle;
         }
-
-        var executable = Zapret2EngineLocator.FindExecutablePath(root)
-            ?? throw new FileNotFoundException($"В каталоге Zapret2 не найден winws2.exe: {root}");
-        var luaDirectory = Path.Combine(root, "lua");
-
-        return new EngineBundle(
-            root,
-            executable,
-            Path.GetDirectoryName(executable)!,
-            luaDirectory);
     }
 
     private static string LimitText(string? value, int maximumLength)
