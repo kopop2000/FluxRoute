@@ -60,12 +60,19 @@ public static class OwnedProcessPolicy
     public static IReadOnlyList<EngineProcessInfo> EnumerateEngineProcesses(Func<int, string?> pathResolver)
     {
         ArgumentNullException.ThrowIfNull(pathResolver);
-        return EnumerateEngineProcessesCore(pathResolver).Processes;
+        return EnumerateEngineProcessesCore(
+            pathResolver,
+            System.Diagnostics.Process.GetProcessesByName).Processes;
     }
 
     private static (IReadOnlyList<EngineProcessInfo> Processes, bool EnumerationFailed)
-        EnumerateEngineProcessesCore(Func<int, string?> pathResolver)
+        EnumerateEngineProcessesCore(
+            Func<int, string?> pathResolver,
+            Func<string, System.Diagnostics.Process[]> processEnumerator)
     {
+        ArgumentNullException.ThrowIfNull(pathResolver);
+        ArgumentNullException.ThrowIfNull(processEnumerator);
+
         List<EngineProcessInfo> result = [];
         var enumerationFailed = false;
 
@@ -74,7 +81,7 @@ public static class OwnedProcessPolicy
             System.Diagnostics.Process[] processes;
             try
             {
-                processes = System.Diagnostics.Process.GetProcessesByName(name);
+                processes = processEnumerator(name);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -255,7 +262,34 @@ public static class OwnedProcessPolicy
         ArgumentNullException.ThrowIfNull(engineDirectories);
         ArgumentException.ThrowIfNullOrWhiteSpace(processName);
 
-        var enumeration = EnumerateEngineProcessesCore(pathResolver ?? ProcessPathResolver.Resolve);
+        return CheckOwnershipCore(
+            engineDirectories,
+            processName,
+            pathResolver ?? ProcessPathResolver.Resolve,
+            System.Diagnostics.Process.GetProcessesByName);
+    }
+
+    internal static EngineProcessOwnership CheckOwnership(
+        IReadOnlyList<string> engineDirectories,
+        string processName,
+        Func<int, string?> pathResolver,
+        Func<string, System.Diagnostics.Process[]> processEnumerator)
+    {
+        ArgumentNullException.ThrowIfNull(engineDirectories);
+        ArgumentException.ThrowIfNullOrWhiteSpace(processName);
+        ArgumentNullException.ThrowIfNull(pathResolver);
+        ArgumentNullException.ThrowIfNull(processEnumerator);
+
+        return CheckOwnershipCore(engineDirectories, processName, pathResolver, processEnumerator);
+    }
+
+    private static EngineProcessOwnership CheckOwnershipCore(
+        IReadOnlyList<string> engineDirectories,
+        string processName,
+        Func<int, string?> pathResolver,
+        Func<string, System.Diagnostics.Process[]> processEnumerator)
+    {
+        var enumeration = EnumerateEngineProcessesCore(pathResolver, processEnumerator);
         return ClassifyOwnership(
             enumeration.Processes,
             engineDirectories,
