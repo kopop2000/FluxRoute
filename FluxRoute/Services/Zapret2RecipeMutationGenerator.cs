@@ -18,10 +18,14 @@ public static partial class Zapret2RecipeMutationGenerator
         "hostfakesplit",
         "tcpseg"
     };
+    // In these handlers seqovl is a numeric byte count. In multidisorder and
+    // fakeddisorder it is a position marker resolved against the payload, so changing
+    // it to numeric values would silently disable or alter the intended split position.
     private static readonly HashSet<string> SequenceOverlapHandlers = new(StringComparer.Ordinal)
     {
         "multisplit",
-        "multidisorder"
+        "fakedsplit",
+        "tcpseg"
     };
 
     public static IEnumerable<Zapret2AdaptiveRecipe> Generate(
