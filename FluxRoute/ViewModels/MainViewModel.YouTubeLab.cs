@@ -16,6 +16,9 @@ public partial class MainViewModel
     private AdaptiveOptimizationRunResult? _youtubeLabLastSuccessfulRun;
     private string? _youtubeLabCurrentMessage;
     private Zapret2EngineInstaller? _youtubeLabEngineInstaller;
+    private readonly object _youtubeLabEngineInstallSync = new();
+    private CancellationTokenSource? _youtubeLabEngineInstallCancellation;
+    private TaskCompletionSource<bool>? _youtubeLabEngineInstallCompletion;
     private bool _youtubeLabEngineInstallInProgress;
     private int _youtubeLabEngineInstallPercent;
     private string _youtubeLabEngineInstallMessage = "Комплект Zapret2 ещё не проверен.";
@@ -73,6 +76,8 @@ public partial class MainViewModel
     public double YouTubeLabEngineInstallProgressValue => _youtubeLabEngineInstallPercent;
     public bool YouTubeLabCanInstallEngine =>
         _youtubeLabEngineInstaller is not null && !_youtubeLabEngineInstallInProgress;
+    public bool YouTubeLabCanCancelEngineInstall =>
+        _youtubeLabEngineInstallInProgress && _youtubeLabEngineInstallCancellation is not null;
     public bool YouTubeLabIsRunning => YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanStart =>
         _youtubeLabService is not null && YouTubeLabEngineInstalled && !YouTubeLabStatus.IsRunning;
@@ -128,6 +133,7 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(YouTubeLabCanCancel));
             OnPropertyChanged(nameof(YouTubeLabCanApply));
             OnPropertyChanged(nameof(YouTubeLabCanInstallEngine));
+            OnPropertyChanged(nameof(YouTubeLabCanCancelEngineInstall));
             OnPropertyChanged(nameof(YouTubeLabHasLogs));
             OnPropertyChanged(nameof(YouTubeLabHasResults));
             StartYouTubeLabCommand.NotifyCanExecuteChanged();
@@ -158,7 +164,18 @@ public partial class MainViewModel
         if (_youtubeLabEngineInstaller is null)
             return;
 
-        _youtubeLabEngineInstallInProgress = true;
+        using var installCancellation = new CancellationTokenSource();
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_youtubeLabEngineInstallSync)
+        {
+            if (_youtubeLabEngineInstallInProgress)
+                return;
+
+            _youtubeLabEngineInstallCancellation = installCancellation;
+            _youtubeLabEngineInstallCompletion = completion;
+            _youtubeLabEngineInstallInProgress = true;
+        }
+
         _youtubeLabEngineInstallPercent = 0;
         _youtubeLabEngineInstallMessage = "Подготовка официального комплекта Zapret2…";
         NotifyYouTubeLabEngineInstallState();
@@ -168,13 +185,21 @@ public partial class MainViewModel
         {
             var progress = new Progress<Zapret2EngineInstallProgress>(item =>
             {
+                if (Application.Current?.Dispatcher is not
+                    { HasShutdownStarted: false, HasShutdownFinished: false })
+                {
+                    return;
+                }
+
                 _youtubeLabEngineInstallPercent = item.Percent;
                 _youtubeLabEngineInstallMessage = item.Message;
                 NotifyYouTubeLabEngineInstallState();
             });
 
-            var result = await _youtubeLabEngineInstaller.InstallAsync(progress, CancellationToken.None)
+            var result = await _youtubeLabEngineInstaller
+                .InstallAsync(progress, installCancellation.Token)
                 .ConfigureAwait(true);
+
             _youtubeLabEngineInstallPercent = 100;
             _youtubeLabEngineInstallMessage = result.Message;
             if (result.Success && IsZapret2Selected)
@@ -185,6 +210,12 @@ public partial class MainViewModel
                 ? "✅ Комплект Zapret2 готов"
                 : "⚠️ Комплект Zapret2 не установлен");
         }
+        catch (OperationCanceledException) when (installCancellation.IsCancellationRequested)
+        {
+            _youtubeLabEngineInstallMessage = "Установка Zapret2 отменена.";
+            Logs.Add("[YouTube Lab] " + _youtubeLabEngineInstallMessage);
+            AddToRecentLogs("⏹ Установка Zapret2 отменена");
+        }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             _youtubeLabEngineInstallMessage = "Ошибка установки Zapret2: " + exception.Message;
@@ -193,10 +224,35 @@ public partial class MainViewModel
         }
         finally
         {
-            _youtubeLabEngineInstallInProgress = false;
-            NotifyYouTubeLabEngineInstallState();
+            lock (_youtubeLabEngineInstallSync)
+            {
+                if (ReferenceEquals(_youtubeLabEngineInstallCancellation, installCancellation))
+                    _youtubeLabEngineInstallCancellation = null;
+                if (ReferenceEquals(_youtubeLabEngineInstallCompletion, completion))
+                    _youtubeLabEngineInstallCompletion = null;
+                _youtubeLabEngineInstallInProgress = false;
+            }
+
+            completion.TrySetResult(true);
+            if (Application.Current?.Dispatcher is
+                { HasShutdownStarted: false, HasShutdownFinished: false })
+            {
+                NotifyYouTubeLabEngineInstallState();
+            }
         }
     }
+
+    [RelayCommand(CanExecute = nameof(CanCancelYouTubeLabEngineInstall))]
+    private void CancelZapret2EngineInstall()
+    {
+        lock (_youtubeLabEngineInstallSync)
+            _youtubeLabEngineInstallCancellation?.Cancel();
+
+        _youtubeLabEngineInstallMessage = "Отмена загрузки и установки Zapret2…";
+        NotifyYouTubeLabEngineInstallState();
+    }
+
+    private bool CanCancelYouTubeLabEngineInstall() => YouTubeLabCanCancelEngineInstall;
 
     private void NotifyYouTubeLabEngineInstallState()
     {
@@ -205,10 +261,13 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(YouTubeLabEngineInstallProgressText));
         OnPropertyChanged(nameof(YouTubeLabEngineInstallProgressValue));
         OnPropertyChanged(nameof(YouTubeLabCanInstallEngine));
+        OnPropertyChanged(nameof(YouTubeLabCanCancelEngineInstall));
         OnPropertyChanged(nameof(YouTubeLabCanStart));
         InstallZapret2EngineCommand.NotifyCanExecuteChanged();
+        CancelZapret2EngineInstallCommand.NotifyCanExecuteChanged();
         StartYouTubeLabCommand.NotifyCanExecuteChanged();
     }
+
     private bool CanApplyYouTubeLabBest() => YouTubeLabCanApply;
 
     [RelayCommand(CanExecute = nameof(CanStartYouTubeLab))]
@@ -356,6 +415,25 @@ public partial class MainViewModel
 
     private async Task StopYouTubeLabForShutdownAsync()
     {
+        Task? pendingEngineInstall;
+        lock (_youtubeLabEngineInstallSync)
+        {
+            _youtubeLabEngineInstallCancellation?.Cancel();
+            pendingEngineInstall = _youtubeLabEngineInstallCompletion?.Task;
+        }
+
+        if (pendingEngineInstall is not null)
+        {
+            try
+            {
+                await pendingEngineInstall.ConfigureAwait(true);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                Logs.Add($"[YouTube Lab] Ошибка ожидания отмены установки Zapret2: {exception.Message}");
+            }
+        }
+
         if (_youtubeLabService is null)
             return;
 
