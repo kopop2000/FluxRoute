@@ -407,15 +407,19 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 "igareck-catalogue.json");
             var catalogue = await _catalog.LoadAsync(cataloguePath, cancellationToken)
                 .ConfigureAwait(false);
-            var recipes = catalogue.Take(options.MaximumCatalogCandidates).ToArray();
             var scanSeed = RandomNumberGenerator.GetInt32(1, int.MaxValue);
-            var scanOrder = recipes.ToArray();
+            var scanOrder = catalogue.ToArray();
             var scanRandom = new Random(scanSeed);
             for (var index = scanOrder.Length - 1; index > 0; index--)
             {
                 var swapIndex = scanRandom.Next(index + 1);
                 (scanOrder[index], scanOrder[swapIndex]) = (scanOrder[swapIndex], scanOrder[index]);
             }
+
+            var recipes = scanOrder
+                .Take(options.MaximumCatalogCandidates)
+                .ToArray();
+            scanOrder = recipes;
 
             totalSteps = 3 + recipes.Length;
 
