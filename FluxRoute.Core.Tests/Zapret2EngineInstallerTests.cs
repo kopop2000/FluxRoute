@@ -78,7 +78,7 @@ public sealed class Zapret2EngineInstallerTests
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
         {
             var entry = archive.CreateEntry($"{ArchiveRoot}/zapret-winws/link");
-            entry.ExternalAttributes = unchecked((int)(0xA000 << 16));
+            entry.ExternalAttributes = unchecked((int)0xA0000000);
             using var writer = new StreamWriter(entry.Open());
             writer.Write("target");
         }
