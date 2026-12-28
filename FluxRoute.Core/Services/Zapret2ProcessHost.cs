@@ -8,20 +8,29 @@ namespace FluxRoute.Core.Services;
 public sealed class Zapret2ProcessHost : IZapret2ProcessHost
 {
     private readonly ILogger<Zapret2ProcessHost> _logger;
+    private readonly Func<string, Process[]> _getProcessesByName;
     private readonly HashSet<int> _ownedProcessIds = [];
     private readonly object _ownershipGate = new();
     private readonly SemaphoreSlim _operationGate = new(1, 1);
 
     public Zapret2ProcessHost(ILogger<Zapret2ProcessHost> logger)
+        : this(logger, Process.GetProcessesByName)
+    {
+    }
+
+    internal Zapret2ProcessHost(
+        ILogger<Zapret2ProcessHost> logger,
+        Func<string, Process[]> getProcessesByName)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _getProcessesByName = getProcessesByName ?? throw new ArgumentNullException(nameof(getProcessesByName));
     }
 
     public Zapret2ProcessSnapshot Snapshot()
     {
         try
         {
-            var ids = Process.GetProcessesByName("winws2")
+            var ids = _getProcessesByName("winws2")
                 .Select(process =>
                 {
                     try
