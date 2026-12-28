@@ -3,16 +3,16 @@ namespace FluxRoute.Core.Services;
 /// <summary>
 /// Правила копирования файлов при обновлении FluxRoute (десктоп-приложения).
 ///
-/// Движок Flowseal (<c>engine/</c>) и моды (<c>mods/</c>) принадлежат пользователю: обновление
-/// приложения сохраняет файлы движка и моды. Bundled <c>engine\flowseal-pin.txt</c> обновляется
-/// отдельно как метаданные доверия релиза. Это не подменяет <c>engine\bin\WinDivert64.sys</c> у ещё
-/// загруженного драйвера (issue #100) и не удаляет установленные моды. Правила используют portable-обновление
+/// Каталоги <c>engine/</c> (Flowseal/Zapret1), <c>engine2/</c> (Zapret2) и <c>mods/</c>
+/// сохраняются при обновлении: перезапись WinDivert DLL/SYS у загруженного драйвера небезопасна.
+/// На старой установке, где <c>engine2/</c> ещё отсутствует, обновлятор устанавливает pinned
+/// комплект Zapret2 один раз. После установки комплект остаётся неизменным при обновлении приложения. Правила используют portable-обновление
 /// (robocopy в BAT), и installer (installer/FluxRoute.iss), поэтому поведение обязано совпадать.
 /// </summary>
 public static class AppUpdateCopyPolicy
 {
     /// <summary>Каталоги, исключённые из рекурсивной копии приложения.</summary>
-    public static readonly string[] PreservedDirectories = ["engine", "mods"];
+    public static readonly string[] PreservedDirectories = ["engine", "engine2", "mods"];
 
     /// <summary>Пользовательские файлы в каталоге приложения, которые тоже не перезаписываем.</summary>
     public static readonly string[] PreservedFiles =
@@ -36,7 +36,7 @@ public static class AppUpdateCopyPolicy
             sourceDirectory,
             targetDirectory,
             "/E",      // каталоги с вложениями, включая пустые
-            "/XD"      // engine/ и mods/ остаются как есть: это пользовательские данные
+            "/XD"      // engine/, engine2/ и mods/ не перезаписываются
         };
 
         // Каждый каталог передаём отдельным аргументом: robocopy принимает список путей после /XD
@@ -97,6 +97,33 @@ public static class AppUpdateCopyPolicy
         var pinPath = Path.Combine(sourceRoot, "engine", "flowseal-pin.txt")
             .Replace("%", "%%", StringComparison.Ordinal);
         return $"if not exist \"{pinPath}\" goto update_abort_engine_pin";
+    }
+
+    /// <summary>
+    /// Если это старая установка без engine2/, добавляет pinned Zapret2-комплект из нового
+    /// пакета ровно один раз. Уже существующий engine2/ никогда не перезаписывается.
+    /// </summary>
+    public static string BuildZapret2EngineInstallIfMissingCommand(string sourceRoot, string targetRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetRoot);
+
+        static string EscapeBatchPath(string value) =>
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(value))
+                .Replace("%", "%%", StringComparison.Ordinal);
+
+        var sourceEngine = EscapeBatchPath(Path.Combine(sourceRoot, "engine2"));
+        var targetEngine = EscapeBatchPath(Path.Combine(targetRoot, "engine2"));
+        return $"if not exist \\"{targetEngine}\\\\" robocopy \\"{sourceEngine}\\" \\"{targetEngine}\\" /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP";
+    }
+
+    /// <summary>Проверяет, что portable-пакет содержит исполняемый файл Zapret2.</summary>
+    public static string BuildZapret2EngineSourceExistsCommand(string sourceRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
+        var executable = Path.Combine(sourceRoot, "engine2", "winws2.exe")
+            .Replace("%", "%%", StringComparison.Ordinal);
+        return $"if not exist \\"{executable}\\" goto update_abort_zapret2_engine";
     }
 
     /// <summary>
