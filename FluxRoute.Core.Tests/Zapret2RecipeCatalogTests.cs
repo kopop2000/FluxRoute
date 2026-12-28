@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using FluxRoute.Services;
 
 namespace FluxRoute.Core.Tests;
@@ -10,6 +11,16 @@ public sealed class Zapret2RecipeCatalogTests
         var path = Path.Combine(Path.GetTempPath(), $"fluxroute-catalog-{Guid.NewGuid():N}.json");
         const string json = """
         {
+          "CatalogueInfo": {
+            "Schema": "igareck.tls.catalogue.v1",
+            "Version": "20261023_public_v1",
+            "ProfileCount": 2,
+            "FamilyCount": 2
+          },
+          "FamilyRows": [
+            { "Number": 1, "Name": "Family One" },
+            { "Number": 2, "Name": "Family Two" }
+          ],
           "ProfileRows": [
             {
               "Number": 1,
@@ -25,7 +36,7 @@ public sealed class Zapret2RecipeCatalogTests
               "NeedsTimestamps": true,
               "StockTlsPattern": true,
               "PrefixOnly": false,
-              "RecipeSHA256": "abc"
+              "RecipeSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             },
             {
               "Number": 2,
@@ -41,7 +52,7 @@ public sealed class Zapret2RecipeCatalogTests
               "NeedsTimestamps": false,
               "StockTlsPattern": true,
               "PrefixOnly": false,
-              "RecipeSHA256": "def"
+              "RecipeSHA256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           ]
         }
@@ -50,7 +61,8 @@ public sealed class Zapret2RecipeCatalogTests
         try
         {
             await File.WriteAllTextAsync(path, json);
-            var catalog = new Zapret2RecipeCatalog();
+            var expectedHash = ComputeSha256(await File.ReadAllBytesAsync(path));
+            var catalog = new Zapret2RecipeCatalog(expectedHash);
 
             var recipes = await catalog.LoadAsync(path);
 
@@ -58,7 +70,26 @@ public sealed class Zapret2RecipeCatalogTests
             Assert.False(recipes[0].RequiresActualTlsGuard);
             Assert.True(recipes[0].NeedsTimestamps);
             Assert.True(recipes[1].RequiresActualTlsGuard);
-            Assert.Equal("def", recipes[1].RecipeSha256);
+            Assert.Equal(new string('b', 64), recipes[1].RecipeSha256);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_RejectsCatalogueWithWrongPinnedHash()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"fluxroute-catalog-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            await File.WriteAllTextAsync(path, """{"tampered":true}""");
+            var catalog = new Zapret2RecipeCatalog(new string('0', 64));
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => catalog.LoadAsync(path));
         }
         finally
         {
@@ -75,7 +106,8 @@ public sealed class Zapret2RecipeCatalogTests
         try
         {
             await File.WriteAllTextAsync(path, """{"NotProfiles":[]}""");
-            var catalog = new Zapret2RecipeCatalog();
+            var expectedHash = ComputeSha256(await File.ReadAllBytesAsync(path));
+            var catalog = new Zapret2RecipeCatalog(expectedHash);
 
             await Assert.ThrowsAsync<InvalidDataException>(() => catalog.LoadAsync(path));
         }
@@ -85,4 +117,7 @@ public sealed class Zapret2RecipeCatalogTests
                 File.Delete(path);
         }
     }
+    private static string ComputeSha256(byte[] bytes) =>
+        Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
 }
