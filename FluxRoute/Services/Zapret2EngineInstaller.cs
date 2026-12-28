@@ -310,7 +310,7 @@ public sealed class Zapret2EngineInstaller
         }
     }
 
-    private static void ExtractEngineDirectory(
+    internal static void ExtractEngineDirectory(
         string archivePath,
         string destinationDirectory,
         string archiveRoot)
@@ -373,8 +373,7 @@ public sealed class Zapret2EngineInstaller
                 continue;
             }
 
-            extractedBytes += entry.Length;
-            if (entry.Length < 0 || extractedBytes > MaximumExtractedBytes)
+            if (entry.Length < 0 || entry.Length > MaximumExtractedBytes - extractedBytes)
                 throw new InvalidDataException("Распакованный размер ZIP превышает разрешённый предел.");
 
             var parent = Path.GetDirectoryName(outputPath)
@@ -383,8 +382,23 @@ public sealed class Zapret2EngineInstaller
 
             using var input = entry.Open();
             using var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            input.CopyTo(output);
-            if (output.Length != entry.Length)
+            var buffer = new byte[64 * 1024];
+            long fileBytesWritten = 0;
+            int bytesRead;
+            while ((bytesRead = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                fileBytesWritten += bytesRead;
+                extractedBytes += bytesRead;
+
+                // Do not trust the uncompressed length recorded in the ZIP central directory.
+                // Enforce limits against the actual decompressed stream before writing each chunk.
+                if (fileBytesWritten > entry.Length || extractedBytes > MaximumExtractedBytes)
+                    throw new InvalidDataException("Фактический распакованный размер ZIP превышает заявленный или разрешённый предел.");
+
+                output.Write(buffer, 0, bytesRead);
+            }
+
+            if (fileBytesWritten != entry.Length || output.Length != entry.Length)
                 throw new InvalidDataException($"Файл {normalized} распакован не полностью.");
         }
     }
