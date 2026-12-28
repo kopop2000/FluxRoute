@@ -28,7 +28,7 @@ FluxRoute использует каталог как исходный набор
 - Архив: <https://codeload.github.com/bol-van/zapret-win-bundle/zip/6eb463a6758fb48cd101bc55dfd057e6e9d98af1>
 - Размер: `19 522 338` байт.
 - SHA-256: `5f828239310fed0da587bc09eaa22742615b2a85cf41f55ff28128e22231c6de`
-- Каталог установки: `%LOCALAPPDATA%\\FluxRoute\\engine2`.
+- Каталог установки: `%LOCALAPPDATA%\FluxRoute\engine2`.
 
 Архив проверяется по точному размеру и SHA-256 до распаковки. Из ZIP извлекается только `zapret-winws/`; проверяются `winws2.exe`, штатные Lua-файлы, WinDivert DLL/driver и `cygwin1.dll`. При замене существующего каталога он перемещается в резервную папку, а не удаляется. Legacy `engine/` Flowseal/Zapret1 не используется и не модифицируется.
 
@@ -36,8 +36,8 @@ FluxRoute использует каталог как исходный набор
 
 Запуски и результаты сохраняются в:
 
-- `%LOCALAPPDATA%\\FluxRoute\\adaptive-logs\\<run-id>\\` — `run.log` и `events.jsonl`.
-- `%LOCALAPPDATA%\\FluxRoute\\adaptive-results\\<run-id>\\` — probe/preflight/engine-логи, `best-recipe.json`, `best-profile.args.txt`, `RESULT.txt`.
-- `%LOCALAPPDATA%\\FluxRoute\\adaptive-results\\latest-run.json` — последний результат для восстановления UI.
+- `%LOCALAPPDATA%\FluxRoute\adaptive-logs\<run-id>\` — `run.log` и `events.jsonl`.
+- `%LOCALAPPDATA%\FluxRoute\adaptive-results\<run-id>\` — probe/preflight/engine-логи, `best-recipe.json`, `best-profile.args.txt`, `RESULT.txt`.
+- `%LOCALAPPDATA%\FluxRoute\adaptive-results\latest-run.json` — последний результат для восстановления UI.
 
 На первом этапе измеритель проверяет IPv4/TCP/HTTPS и ограниченный диапазон настоящего YouTube-видеопотока Googlevideo. Он не оценивает QUIC/HTTP3 и не заменяет длительное воспроизведение в браузере. До подтверждения на Windows и реальной сети найденный профиль следует считать экспериментальным результатом, а не универсально лучшей конфигурацией.
