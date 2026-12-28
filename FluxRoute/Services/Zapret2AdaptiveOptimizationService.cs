@@ -1442,7 +1442,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         output.AppendLine($"Время до HTTP-заголовков (DNS/TCP/TLS включены): {best.Metrics.YoutubeResponseHeadersMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
         output.AppendLine($"DNS: {best.Metrics.DnsMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
         output.AppendLine($"TCP connect: {best.Metrics.TcpConnectMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
-        output.AppendLine($"Ping: {best.Metrics.PingMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "ICMP-ответа нет"} мс");
+        output.AppendLine($"Исходный ICMP ping (не изменяется TCP/Lua-рецептом): {baseline.PingMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "ICMP-ответа нет"} мс");
         output.AppendLine();
         output.AppendLine($"Исходная скорость видеосегмента: {FormatRate(baseline.VideoSegmentBytesPerSecond)}");
         output.AppendLine($"Проверено рецептов и параметрических вариантов: {candidatesTested}");
