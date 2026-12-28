@@ -292,12 +292,13 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             });
 
             var baselineTrials = new List<AdaptiveProbeMetrics>(3);
+            string? baselineVideoId = null;
             for (var baselineIndex = 0; baselineIndex < 3; baselineIndex++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var trial = await _probeRunner.MeasureAsync(
                     recipe: null,
-                    fixedVideoId: null,
+                    fixedVideoId: baselineVideoId,
                     runDirectory: resultDirectory,
                     interfaceIndex,
                     options.SourcePortCount,
@@ -305,6 +306,12 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                     cancellationToken).ConfigureAwait(false);
 
                 baselineTrials.Add(trial);
+                if (string.IsNullOrWhiteSpace(baselineVideoId)
+                    && !string.IsNullOrWhiteSpace(trial.VideoId))
+                {
+                    baselineVideoId = trial.VideoId;
+                }
+
                 completedSteps++;
 
                 await WriteLogAsync(journal, runId, AdaptiveOptimizationPhase.Baseline,
