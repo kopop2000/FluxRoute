@@ -216,9 +216,9 @@ public sealed class Zapret2StatusService : IZapret2StatusService
     private void PublishFailureSnapshot(string message)
     {
         var snapshot = ReadProcessSnapshotSafely();
-        var diagnosticMessage = snapshot.IsKnown || string.IsNullOrWhiteSpace(snapshot.DiagnosticMessage)
+        var diagnosticMessage = snapshot.IsKnown || string.IsNullOrWhiteSpace(snapshot.Detail)
             ? message
-            : $"{message} {snapshot.DiagnosticMessage}";
+            : $"{message} {snapshot.Detail}";
 
         _current = _current with
         {
