@@ -12,10 +12,6 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task InstallUpdates() => await Updates.InstallUpdatesCommand.ExecuteAsync(null);
 
-    private async Task AutoDownloadEngineAsync() => await Updates.AutoDownloadEngineAsync();
-
-    private async Task CheckUpdatesOnStartupAsync() => await Updates.CheckOnStartupAsync();
-
     private void DisableNativeUpdateCheck()
     {
         try

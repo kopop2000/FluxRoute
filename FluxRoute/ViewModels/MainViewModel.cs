@@ -1757,26 +1757,20 @@ public partial class MainViewModel : ObservableObject
         ApplyAutostartPlan(allowCreateTask: true);
         InitializeZapret2Status();
 
-        if (!Directory.Exists(EngineDir) || Directory.GetFiles(EngineDir, "*.bat").Length == 0)
+        // Flowseal/Zapret1 is a separate legacy component. Never download it implicitly
+        // when the app starts: YouTube Adaptive Lab installs its own pinned Zapret2 runtime.
+        if (Updates.HasLegacyEngine)
         {
-            Logs.Add("⚠️ Папка engine/ не найдена. Скачиваем Flowseal...");
-            AddToRecentLogs("⬇️ Скачивание Flowseal...");
-            _ = Updates.AutoDownloadEngineAsync().ContinueWith(t =>
-            {
-                if (t.IsFaulted)
-                {
-                    var ex = t.Exception?.InnerException ?? t.Exception;
-                    Application.Current?.Dispatcher.BeginInvoke(() =>
-                    {
-                        Logs.Add($"❌ Ошибка автоскачивания: {ex?.Message}");
-                        AddToRecentLogs($"❌ Flowseal: {ex?.Message}");
-                    });
-                }
-            }, TaskScheduler.Default);
+            DisableNativeUpdateCheck();
+            Updates.CurrentEngineVersion = _updater.GetLocalVersion(EngineDir);
+            _ = Updates.CheckOnStartupAsync();
         }
-        DisableNativeUpdateCheck();
-        Updates.CurrentEngineVersion = _updater.GetLocalVersion(EngineDir);
-        _ = Updates.CheckOnStartupAsync();
+        else
+        {
+            Updates.CurrentEngineVersion = "—";
+            Logs.Add("ℹ️ Legacy Flowseal/Zapret1 не установлен. Автоматическая загрузка пропущена; Zapret2 устанавливается отдельно во вкладке YouTube Adaptive Lab.");
+            AddToRecentLogs("ℹ️ Flowseal не установлен; Zapret2 управляется отдельно");
+        }
         RefreshDiagnostics();
         Service.Refresh();
 

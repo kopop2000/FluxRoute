@@ -75,6 +75,9 @@ jobs:
           -p:PublishSingleFile=true
           --output .\publish\win-x64
 
+      - name: Validate published Adaptive Lab payload
+        run: python .github/scripts/validate_published_payload.py .\\publish\\win-x64
+
       - name: Upload test results
         if: ${{ always() }}
         uses: actions/upload-artifact@v6

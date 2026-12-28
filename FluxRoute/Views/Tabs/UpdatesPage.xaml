@@ -6,7 +6,7 @@
              mc:Ignorable="d" d:DesignHeight="460" d:DesignWidth="760">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="16,12">
-            <TextBlock Style="{StaticResource SecH}" Text="FLOWSEAL ZAPRET 1" Margin="0,0,0,8" />
+            <TextBlock Style="{StaticResource SecH}" Text="LEGACY · FLOWSEAL ZAPRET 1" Margin="0,0,0,8" />
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="160" />
@@ -39,12 +39,12 @@
                     </Button.Style>
                 </Button>
             </StackPanel>
-            <CheckBox Content="Автоматически проверять при запуске"
+            <CheckBox Content="Автоматически проверять legacy Flowseal при запуске"
                 IsChecked="{Binding AutoUpdateEnabled}" Margin="0,0,0,12" />
             <Border Background="#1C1800" BorderBrush="#4A3800"
                 BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,16">
                 <TextBlock TextWrapping="Wrap" FontFamily="Segoe UI" FontSize="11" Foreground="#F0B429"
-                    Text="При обновлении winws.exe будет остановлен. После установки нужно заново запустить стратегию." />
+                    Text="Это отдельный legacy-раздел Flowseal / Zapret1. FluxRoute больше не скачивает его автоматически при запуске. Для YouTube Adaptive Lab используется отдельный комплект Zapret2 в %LOCALAPPDATA%\FluxRoute\engine2; папка engine/ не подменяется. При ручном обновлении старый winws.exe будет остановлен." />
             </Border>
             <Rectangle Style="{StaticResource Sep}" />
 

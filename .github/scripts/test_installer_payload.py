@@ -12,6 +12,11 @@ ROOT = Path(__file__).resolve().parents[2]
 INSTALLER = ROOT / "installer" / "FluxRoute.iss"
 PROJECT = ROOT / "FluxRoute" / "FluxRoute.csproj"
 UPDATE_POLICY = ROOT / "FluxRoute.Core" / "Services" / "AppUpdateCopyPolicy.cs"
+MAIN_VIEW_MODEL = ROOT / "FluxRoute" / "ViewModels" / "MainViewModel.cs"
+UPDATES_VIEW_MODEL = ROOT / "FluxRoute" / "ViewModels" / "UpdatesViewModel.cs"
+ADAPTIVE_JOURNAL = ROOT / "FluxRoute" / "Services" / "AdaptiveOptimizationJournal.cs"
+ADAPTIVE_SERVICE = ROOT / "FluxRoute" / "Services" / "Zapret2AdaptiveOptimizationService.cs"
+ADAPTIVE_PROBE_RUNNER = ROOT / "FluxRoute" / "Services" / "Zapret2AdaptiveProbeRunner.cs"
 
 
 class InstallerPayloadContractTests(unittest.TestCase):
@@ -20,6 +25,11 @@ class InstallerPayloadContractTests(unittest.TestCase):
         cls.installer_text = INSTALLER.read_text(encoding="utf-8")
         cls.project_root = ET.parse(PROJECT).getroot()
         cls.update_policy_text = UPDATE_POLICY.read_text(encoding="utf-8")
+        cls.main_view_model_text = MAIN_VIEW_MODEL.read_text(encoding="utf-8")
+        cls.updates_view_model_text = UPDATES_VIEW_MODEL.read_text(encoding="utf-8")
+        cls.adaptive_journal_text = ADAPTIVE_JOURNAL.read_text(encoding="utf-8")
+        cls.adaptive_service_text = ADAPTIVE_SERVICE.read_text(encoding="utf-8")
+        cls.adaptive_probe_runner_text = ADAPTIVE_PROBE_RUNNER.read_text(encoding="utf-8")
 
     def test_inno_installer_copies_all_adaptive_payload_directories(self) -> None:
         required_entries = {
@@ -84,6 +94,28 @@ class InstallerPayloadContractTests(unittest.TestCase):
         self.assertIn('"engine"', preserved_block)
         self.assertIn('"engine2"', preserved_block)
         self.assertIn('"mods"', preserved_block)
+
+    def test_missing_legacy_engine_never_triggers_flowseal_download_on_startup(self) -> None:
+        self.assertNotIn("AutoDownloadEngineAsync", self.main_view_model_text)
+        self.assertNotIn("AutoDownloadEngineAsync", self.updates_view_model_text)
+        self.assertIn("if (Updates.HasLegacyEngine)", self.main_view_model_text)
+        self.assertIn("if (!_getAutoUpdateEnabled() || !HasLegacyEngine) return;", self.updates_view_model_text)
+        self.assertIn("YouTube Adaptive Lab", self.main_view_model_text)
+
+    def test_adaptive_run_writes_durable_readable_structured_and_probe_logs(self) -> None:
+        self.assertIn('Path.Combine(directory, "run.log")', self.adaptive_journal_text)
+        self.assertIn('Path.Combine(directory, "events.jsonl")', self.adaptive_journal_text)
+        self.assertIn('"adaptive-logs"', self.adaptive_journal_text)
+        self.assertIn("FlushAsync(cancellationToken)", self.adaptive_journal_text)
+
+        self.assertIn('"adaptive-results"', self.adaptive_service_text)
+        self.assertIn('"latest-run.json"', self.adaptive_service_text)
+        self.assertIn('"best-recipe.json"', self.adaptive_service_text)
+        self.assertIn('"RESULT.txt"', self.adaptive_service_text)
+
+        for suffix in ("_probe.json", "_preflight.log", "_winws2.log"):
+            with self.subTest(suffix=suffix):
+                self.assertIn(suffix, self.adaptive_probe_runner_text)
 
 
 if __name__ == "__main__":
