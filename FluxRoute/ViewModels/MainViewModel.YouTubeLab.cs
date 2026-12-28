@@ -269,9 +269,11 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(YouTubeLabCanInstallEngine));
         OnPropertyChanged(nameof(YouTubeLabCanCancelEngineInstall));
         OnPropertyChanged(nameof(YouTubeLabCanStart));
+        OnPropertyChanged(nameof(YouTubeLabCanApply));
         InstallZapret2EngineCommand.NotifyCanExecuteChanged();
         CancelZapret2EngineInstallCommand.NotifyCanExecuteChanged();
         StartYouTubeLabCommand.NotifyCanExecuteChanged();
+        ApplyYouTubeLabBestCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanApplyYouTubeLabBest() => YouTubeLabCanApply;
