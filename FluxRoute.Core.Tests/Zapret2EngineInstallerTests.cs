@@ -87,6 +87,60 @@ public sealed class Zapret2EngineInstallerTests
             Zapret2EngineInstaller.ExtractEngineDirectory(archivePath, destination, ArchiveRoot));
     }
 
+    [Fact]
+    public void IsPinnedInstall_RequiresAllCriticalRuntimeFileHashesToMatch()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var runtimeFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var relativePath in Zapret2EngineInstaller.RequiredRuntimeFiles)
+        {
+            var fullPath = Path.Combine(sandbox.Path, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+            File.WriteAllText(fullPath, "verified " + relativePath);
+            runtimeFiles[relativePath] = ComputeSha256(fullPath);
+        }
+
+        var manifest = new
+        {
+            schema = "fluxroute.zapret2.bundle.v1",
+            repository = "bol-van/zapret-win-bundle",
+            commit = "6eb463a6758fb48cd101bc55dfd057e6e9d98af1",
+            archiveUrl = "https://codeload.github.com/bol-van/zapret-win-bundle/zip/6eb463a6758fb48cd101bc55dfd057e6e9d98af1",
+            archiveSha256 = "5f828239310fed0da587bc09eaa22742615b2a85cf41f55ff28128e22231c6de",
+            archiveBytes = 19_522_338L,
+            runtimeFiles
+        };
+        File.WriteAllText(
+            Path.Combine(sandbox.Path, "fluxroute-zapret2-bundle.json"),
+            System.Text.Json.JsonSerializer.Serialize(manifest));
+
+        Assert.True(Zapret2EngineInstaller.IsPinnedInstall(sandbox.Path));
+
+        File.WriteAllText(Path.Combine(sandbox.Path, "winws2.exe"), "modified executable");
+
+        Assert.False(Zapret2EngineInstaller.IsPinnedInstall(sandbox.Path));
+    }
+
+    [Fact]
+    public void IsPinnedInstall_RejectsMissingOrMalformedManifest()
+    {
+        using var sandbox = new TemporaryDirectory();
+
+        Assert.False(Zapret2EngineInstaller.IsPinnedInstall(sandbox.Path));
+
+        File.WriteAllText(
+            Path.Combine(sandbox.Path, "fluxroute-zapret2-bundle.json"),
+            "{ this is not valid json }");
+
+        Assert.False(Zapret2EngineInstaller.IsPinnedInstall(sandbox.Path));
+    }
+
+    private static string ComputeSha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
     private static void CreateArchive(
         string archivePath,
         IReadOnlyList<(string EntryName, string Content)> entries)
