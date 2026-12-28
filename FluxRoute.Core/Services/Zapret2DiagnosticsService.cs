@@ -72,11 +72,28 @@ public sealed class Zapret2DiagnosticsService : IZapret2DiagnosticsService
 
     private static bool HasWinDivert(string engineDirectory)
     {
-        var bin = Path.Combine(engineDirectory, "bin");
-        return (File.Exists(Path.Combine(bin, "WinDivert.dll"))
-            || File.Exists(Path.Combine(bin, "WinDivert64.dll")))
-            && (File.Exists(Path.Combine(bin, "WinDivert64.sys"))
-            || File.Exists(Path.Combine(bin, "WinDivert.sys")));
+        if (string.IsNullOrWhiteSpace(engineDirectory) || !Directory.Exists(engineDirectory))
+            return false;
+
+        // Official zapret-win-bundle keeps WinDivert beside winws2.exe at the bundle root.
+        // Some manual bundles place the executable and its dependencies in bin/.
+        var executable = Zapret2EngineLocator.FindExecutablePath(engineDirectory);
+        var executableDirectory = executable is null
+            ? Path.Combine(engineDirectory, "bin")
+            : Path.GetDirectoryName(executable)!;
+        var directories = new[]
+        {
+            engineDirectory,
+            executableDirectory,
+            Path.Combine(engineDirectory, "bin")
+        }.Distinct(StringComparer.OrdinalIgnoreCase);
+
+        return directories.Any(directory =>
+                File.Exists(Path.Combine(directory, "WinDivert.dll"))
+                || File.Exists(Path.Combine(directory, "WinDivert64.dll")))
+            && directories.Any(directory =>
+                File.Exists(Path.Combine(directory, "WinDivert64.sys"))
+                || File.Exists(Path.Combine(directory, "WinDivert.sys")));
     }
 
     private static bool HasCriticalLogErrors(string? logPath)
