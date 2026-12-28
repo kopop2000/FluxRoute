@@ -183,7 +183,7 @@ public static class Zapret2EngineLocator
     {
         var length = new FileInfo(path).Length;
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
-        var header = Encoding.ASCII.GetBytes($"blob {length}\\0");
+        var header = Encoding.ASCII.GetBytes($"blob {length}\0");
         hash.AppendData(header);
 
         using var stream = new FileStream(
