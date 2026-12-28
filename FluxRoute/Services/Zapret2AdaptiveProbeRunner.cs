@@ -453,6 +453,12 @@ throw 'Параметр TCP timestamps недоступен.'
         {
             throw;
         }
+        catch (ProbeCleanupException)
+        {
+            // A helper process that could not be confirmed stopped invalidates isolation.
+            // Abort the whole run instead of treating this as one failed recipe.
+            throw;
+        }
         catch (OperationCanceledException)
         {
             return metrics.Build() with
@@ -732,19 +738,18 @@ throw 'Параметр TCP timestamps недоступен.'
         }
         catch (OperationCanceledException)
         {
-            TryKill(process);
+            ProbeCleanupException? cleanupFailure = null;
             try
             {
-                await process.WaitForExitAsync(CancellationToken.None)
-                    .WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                await StopAuxiliaryProcessAsync(process, "Lua preflight --intercept=0").ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is TimeoutException or InvalidOperationException)
+            catch (ProbeCleanupException exception)
             {
-                throw new InvalidOperationException(
-                    "Lua preflight завис и не завершил процесс после принудительной остановки.", exception);
+                cleanupFailure = exception;
             }
 
-            var cancelledOutput = await CollectProcessOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
+            await DrainProcessOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
+            var cancelledOutput = await CollectEngineOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
             try
             {
                 await File.WriteAllTextAsync(logPath, cancelledOutput, CancellationToken.None).ConfigureAwait(false);
@@ -753,6 +758,9 @@ throw 'Параметр TCP timestamps недоступен.'
             {
                 _logger.LogWarning(exception, "Не удалось записать лог Lua preflight после отмены.");
             }
+
+            if (cleanupFailure is not null)
+                throw cleanupFailure;
 
             if (cancellationToken.IsCancellationRequested)
                 throw;
@@ -1241,7 +1249,7 @@ throw 'Параметр TCP timestamps недоступен.'
             if (!process.HasExited)
             {
                 throw new ProbeCleanupException(
-                    $"Не удалось завершить вспомогательный процесс PowerShell после {operation}. Следующая сетевая проба запрещена.",
+                    $"Не удалось завершить процесс {process.ProcessName} (PID {process.Id}) после этапа «{operation}». Изоляция не подтверждена; подбор прерван.",
                     exception);
             }
         }
