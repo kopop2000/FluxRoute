@@ -171,7 +171,19 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
             if (processes is not null)
             {
                 foreach (var process in processes)
-                    process.Dispose();
+                {
+                    bool isRetained;
+                    lock (_ownershipGate)
+                    {
+                        isRetained = _ownedProcesses.Values.Any(identity =>
+                            ReferenceEquals(identity.ProcessHandle, process));
+                    }
+
+                    // Не закрываем handle, уже сохранённый в реестре владения: он нужен
+                    // для последующей безопасной остановки даже после неудачного снимка.
+                    if (!isRetained)
+                        process.Dispose();
+                }
             }
 
             _logger.LogWarning(exception, "Не удалось получить состояние процесса winws2; запуск будет заблокирован.");
