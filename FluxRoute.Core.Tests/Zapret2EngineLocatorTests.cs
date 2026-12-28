@@ -24,6 +24,23 @@ public sealed class Zapret2EngineLocatorTests
     }
 
     [Fact]
+    public void PrefersPerUserRuntimeOverOlderAppLocalZapret2Bundle()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var applicationDirectory = Path.Combine(sandbox.Path, "application");
+        var localAppData = Path.Combine(sandbox.Path, "local");
+        var olderAppLocalBundle = Path.Combine(applicationDirectory, "engine", "zapret2");
+        var pinnedUserBundle = Zapret2EngineLocator.GetInstallDirectory(localAppData);
+
+        CreateValidEngine(olderAppLocalBundle);
+        CreateValidEngine(pinnedUserBundle);
+
+        var selected = Zapret2EngineLocator.FindEngineDirectory(applicationDirectory, localAppData);
+
+        Assert.Equal(pinnedUserBundle, selected);
+    }
+
+    [Fact]
     public void DoesNotTreatLegacyEngineFolderAsZapret2()
     {
         using var sandbox = new TemporaryDirectory();
