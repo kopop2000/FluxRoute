@@ -5,13 +5,14 @@ using Microsoft.Extensions.Logging;
 namespace FluxRoute.Core.Services;
 
 /// <summary>Ограниченный адаптер процесса winws2 без зависимости UI от System.Diagnostics.</summary>
-public sealed class Zapret2ProcessHost : IZapret2ProcessHost
+public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 {
     private readonly ILogger<Zapret2ProcessHost> _logger;
     private readonly Func<string, Process[]> _getProcessesByName;
     private readonly Dictionary<int, OwnedProcessIdentity> _ownedProcesses = [];
     private readonly object _ownershipGate = new();
     private readonly SemaphoreSlim _operationGate = new(1, 1);
+    private bool _disposed;
 
     public Zapret2ProcessHost(ILogger<Zapret2ProcessHost> logger)
         : this(logger, Process.GetProcessesByName)
@@ -84,6 +85,8 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
         Zapret2StartRequest request,
         CancellationToken ct = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
         if (string.IsNullOrWhiteSpace(request.ExecutablePath) || !File.Exists(request.ExecutablePath))
             return new(false, $"winws2.exe не найден: {request.ExecutablePath}");
 
@@ -107,7 +110,7 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
                 return new(false, "Процесс winws2 уже запущен.");
 
             ct.ThrowIfCancellationRequested();
-            using var process = await Task.Run(() =>
+            var process = await Task.Run(() =>
             {
                 var startInfo = new ProcessStartInfo
                 {
@@ -127,30 +130,46 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
             if (process is null)
                 return new(false, "Не удалось создать процесс winws2.");
 
+            long? startTimeUtcTicks = null;
+            try
+            {
+                startTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks;
+            }
+            catch (Exception exception) when (
+                exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            {
+                // Сам handle Process всё равно однозначно ссылается на созданный нами процесс.
+                _logger.LogWarning(exception,
+                    "Не удалось получить время старта собственного winws2 (PID {ProcessId}); остановка будет выполняться по сохранённому handle.",
+                    process.Id);
+            }
+
             var identity = new OwnedProcessIdentity(
                 process.Id,
                 executablePath,
-                process.StartTime.ToUniversalTime().Ticks);
+                startTimeUtcTicks,
+                process);
 
             lock (_ownershipGate)
                 _ownedProcesses[identity.ProcessId] = identity;
 
             _logger.LogInformation(
-                "Запущен winws2, PID: {ProcessId}, профиль: {Profile}",
+                "Запущен winws2, PID: {ProcessId}, executable={ExecutablePath}, профиль: {Profile}",
                 identity.ProcessId,
+                identity.ExecutablePath,
                 request.ActiveProfile);
 
             if (ct.IsCancellationRequested)
             {
-                // Отмена могла прийти сразу после Process.Start. Сначала завершаем именно
-                // созданный процесс, затем возвращаем управление вызывающему коду.
+                // Отмена могла прийти сразу после Process.Start. Останавливаем именно тот
+                // Process handle, который вернул запуск, а не переоткрываем возможный повторный PID.
                 var stop = await StopOwnedProcessAsync(identity, CancellationToken.None).ConfigureAwait(false);
                 if (stop.SafeToForget)
                     ForgetOwnedProcess(identity.ProcessId);
 
                 return new(false, stop.Stopped
                     ? "Запуск winws2 отменён; созданный процесс остановлен."
-                    : "Запуск winws2 отменён; процесс успел завершиться.");
+                    : "Запуск winws2 отменён; созданный процесс уже завершился.");
             }
 
             return new(true, $"winws2 запущен, PID: {identity.ProcessId}.", identity.ProcessId);
@@ -173,6 +192,8 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
 
     public async Task<Zapret2OperationResult> StopAsync(CancellationToken ct = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
         var gateAcquired = false;
         try
         {
@@ -218,95 +239,67 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost
         }
     }
 
-    internal static bool MatchesIdentity(
-        int expectedProcessId,
-        string expectedExecutablePath,
-        long expectedStartTimeUtcTicks,
-        int actualProcessId,
-        string? actualExecutablePath,
-        long actualStartTimeUtcTicks)
-    {
-        if (expectedProcessId <= 0
-            || expectedProcessId != actualProcessId
-            || expectedStartTimeUtcTicks != actualStartTimeUtcTicks
-            || string.IsNullOrWhiteSpace(expectedExecutablePath)
-            || string.IsNullOrWhiteSpace(actualExecutablePath))
-        {
-            return false;
-        }
-
-        try
-        {
-            return string.Equals(
-                Path.GetFullPath(expectedExecutablePath),
-                Path.GetFullPath(actualExecutablePath),
-                StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception exception) when (
-            exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            return false;
-        }
-    }
-
     private async Task<OwnedProcessStopResult> StopOwnedProcessAsync(
         OwnedProcessIdentity identity,
         CancellationToken cancellationToken)
     {
-        Process process;
-        try
-        {
-            process = Process.GetProcessById(identity.ProcessId);
-        }
-        catch (ArgumentException)
-        {
-            // PID больше не существует — запись владения устарела.
+        var process = identity.ProcessHandle;
+        if (process.HasExited)
             return new(false, true);
-        }
 
-        using (process)
+        if (identity.StartTimeUtcTicks is { } expectedStartTime)
         {
-            if (process.HasExited)
-                return new(false, true);
-
             var actualStartTime = process.StartTime.ToUniversalTime().Ticks;
-            var actualExecutablePath = ProcessPathResolver.Resolve(identity.ProcessId);
-            if (string.IsNullOrWhiteSpace(actualExecutablePath))
-            {
-                throw new InvalidOperationException(
-                    $"Не удалось проверить путь процесса winws2 (PID {identity.ProcessId}). Процесс не будет остановлен без подтверждения принадлежности.");
-            }
-
-            if (!MatchesIdentity(
-                identity.ProcessId,
-                identity.ExecutablePath,
-                identity.StartTimeUtcTicks,
-                process.Id,
-                actualExecutablePath,
-                actualStartTime))
+            if (actualStartTime != expectedStartTime)
             {
                 _logger.LogWarning(
-                    "PID {ProcessId} больше не принадлежит запущенному FluxRoute winws2. Чужой процесс оставлен без изменений.",
+                    "Время старта winws2 (PID {ProcessId}) не совпадает с сохранённым. Процесс не будет остановлен.",
                     identity.ProcessId);
                 return new(false, true);
             }
-
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            return new(true, true);
         }
+
+        // ProcessHandle был возвращён непосредственно Process.Start и не переоткрывается по PID.
+        // Windows может переиспользовать PID, но сохранённый handle указывает только на исходный процесс.
+        process.Kill(entireProcessTree: true);
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        return new(true, true);
     }
 
     private void ForgetOwnedProcess(int processId)
     {
+        OwnedProcessIdentity? identity = null;
         lock (_ownershipGate)
-            _ownedProcesses.Remove(processId);
+        {
+            if (_ownedProcesses.Remove(processId, out var removed))
+                identity = removed;
+        }
+
+        identity?.ProcessHandle.Dispose();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        lock (_ownershipGate)
+        {
+            foreach (var identity in _ownedProcesses.Values)
+                identity.ProcessHandle.Dispose();
+
+            _ownedProcesses.Clear();
+        }
+
+        _operationGate.Dispose();
     }
 
     private sealed record OwnedProcessIdentity(
         int ProcessId,
         string ExecutablePath,
-        long StartTimeUtcTicks);
+        long? StartTimeUtcTicks,
+        Process ProcessHandle);
 
     private readonly record struct OwnedProcessStopResult(bool Stopped, bool SafeToForget);
 }
