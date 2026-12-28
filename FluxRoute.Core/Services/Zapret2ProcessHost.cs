@@ -135,10 +135,10 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
             {
                 startTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks;
             }
-            catch (Exception exception) when (
-                exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 // Сам handle Process всё равно однозначно ссылается на созданный нами процесс.
+                // Не выбрасываем уже запущенный процесс из учёта только из-за недоступных метаданных.
                 _logger.LogWarning(exception,
                     "Не удалось получить время старта собственного winws2 (PID {ProcessId}); остановка будет выполняться по сохранённому handle.",
                     process.Id);
