@@ -55,6 +55,19 @@ public sealed class Zapret2ProcessHostTests
     }
 
     [Fact]
+    public async Task StopAsync_DoesNotReportSuccess_WhenOnlyForeignProcessRemains()
+    {
+        using var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            _ => [Process.GetCurrentProcess()]);
+
+        var result = await host.StopAsync();
+
+        Assert.False(result.Success);
+        Assert.Contains("не принадлежит текущему экземпляру", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task StartAsync_RefusesToLaunch_WhenProcessStateIsUnknown()
     {
         using var sandbox = new TemporaryDirectory();
