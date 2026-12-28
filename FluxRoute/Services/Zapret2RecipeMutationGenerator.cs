@@ -1,0 +1,93 @@
+using System.Text.RegularExpressions;
+using FluxRoute.Core.Models;
+
+namespace FluxRoute.Services;
+
+/// <summary>
+/// Создаёт ограниченный набор вариантов только для параметров,
+/// уже присутствующих в рецепте и встречающихся в проверенном каталоге.
+/// </summary>
+public static partial class Zapret2RecipeMutationGenerator
+{
+    private static readonly int[] RepeatsValues = [1, 2, 3];
+    private static readonly int[] SequenceOverlapValues = [128, 256, 512, 1024];
+
+    public static IEnumerable<Zapret2AdaptiveRecipe> Generate(
+        Zapret2AdaptiveRecipe recipe,
+        int maximumMutations)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        if (maximumMutations <= 0)
+            yield break;
+
+        var generated = 0;
+        for (var argumentIndex = 0; argumentIndex < recipe.Arguments.Count; argumentIndex++)
+        {
+            var argument = recipe.Arguments[argumentIndex];
+            if (!argument.StartsWith("--lua-desync=", StringComparison.Ordinal))
+                continue;
+
+            var action = argument["--lua-desync=".Length..];
+            var separator = action.IndexOf(':');
+            if (separator <= 0)
+                continue;
+
+            var handler = action[..separator];
+            foreach (var mutation in GenerateParameterValues(argument, "repeats", RepeatsValues))
+            {
+                if (generated >= maximumMutations)
+                    yield break;
+
+                var arguments = recipe.Arguments.ToArray();
+                arguments[argumentIndex] = mutation.Argument;
+                generated++;
+                yield return recipe with
+                {
+                    Arguments = arguments,
+                    IsParameterMutation = true,
+                    MutationDescription = $"{handler}.repeats={mutation.Value} (действие {argumentIndex + 1})"
+                };
+            }
+
+            foreach (var mutation in GenerateParameterValues(argument, "seqovl", SequenceOverlapValues))
+            {
+                if (generated >= maximumMutations)
+                    yield break;
+
+                var arguments = recipe.Arguments.ToArray();
+                arguments[argumentIndex] = mutation.Argument;
+                generated++;
+                yield return recipe with
+                {
+                    Arguments = arguments,
+                    IsParameterMutation = true,
+                    MutationDescription = $"{handler}.seqovl={mutation.Value} (действие {argumentIndex + 1})"
+                };
+            }
+        }
+    }
+
+    private static IEnumerable<(string Argument, int Value)> GenerateParameterValues(
+        string argument,
+        string parameterName,
+        IReadOnlyList<int> values)
+    {
+        var pattern = new Regex(
+            $@"(?<=:){Regex.Escape(parameterName)}=(-?\d+)(?=[:]|$)",
+            RegexOptions.CultureInvariant);
+
+        var match = pattern.Match(argument);
+        if (!match.Success || !int.TryParse(match.Groups[1].Value, out var currentValue))
+            yield break;
+
+        foreach (var value in values)
+        {
+            if (value == currentValue)
+                continue;
+
+            var replacement = pattern.Replace(argument, $"{parameterName}={value}", 1);
+            if (!string.Equals(replacement, argument, StringComparison.Ordinal))
+                yield return (replacement, value);
+        }
+    }
+}

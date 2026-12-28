@@ -173,6 +173,7 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     internal List<(string Name, Func<Task> Step)> BuildShutdownSteps() =>
     [
+        ("остановка автономного подбора YouTube", StopYouTubeLabForShutdownAsync),
         ("остановка поиска winws.exe", StopWinwsTrackingAsync),
         ("остановка защиты", KillOwnedProtectionProcessesAsync),
         ("остановка zapret2", StopZapret2ForShutdownAsync),
@@ -1594,7 +1595,8 @@ public partial class MainViewModel : ObservableObject
         IZapret2DiagnosticsService? zapret2DiagnosticsService = null,
         IZapret2RecoveryService? zapret2RecoveryService = null,
         IWinDivertStateInspector winDivertStateInspector = null!,
-        IYoutubePlaybackTelemetryStore? youtubePlaybackTelemetryStore = null)
+        IYoutubePlaybackTelemetryStore? youtubePlaybackTelemetryStore = null,
+        IZapret2AdaptiveOptimizationService? youtubeLabService = null)
     {
         // ═══ Ревью 3: обе зависимости обязательны и приходят из DI (см. App.ConfigureApplicationServices). ═══
         _winDivertInspector = winDivertStateInspector;
@@ -1623,6 +1625,7 @@ public partial class MainViewModel : ObservableObject
         _zapret2DiagnosticsService = zapret2DiagnosticsService;
         _zapret2RecoveryService = zapret2RecoveryService;
         InitializeYoutubeTelemetry(youtubePlaybackTelemetryStore);
+        InitializeYouTubeLab(youtubeLabService);
 
         if (_antivirusExclusion is not null)
             _ = InitializeAntivirusExclusionAsync();
@@ -2582,5 +2585,6 @@ public partial class MainViewModel : ObservableObject
         _hideWindowsCts?.Dispose();
         DisposeZapret2Status();
         DisposeYoutubeTelemetry();
+        DisposeYouTubeLab();
     }
 }

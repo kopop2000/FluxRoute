@@ -116,8 +116,8 @@ public partial class Sidebar : System.Windows.Controls.UserControl
 
         // Фолбэк-логика (если кнопка не найдена)
         const double SlotHeight = 44.0;
-        const double SettingsSlotY = 285.0;
-        if (tabIndex == 6) return SettingsSlotY;
+        const double YouTubeLabSlotY = 329.0;
+        if (tabIndex == 7) return YouTubeLabSlotY;
         return tabIndex * SlotHeight;
     }
 
