@@ -115,6 +115,7 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
                         processId,
                         Path.GetFullPath(executablePath),
                         startTimeUtcTicks,
+                        ProfileConfirmed: false,
                         process);
 
                     lock (_ownershipGate)
@@ -150,6 +151,7 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 
             var distinctIds = ids.Distinct().Order().ToArray();
             int[] ownedIds;
+            int[] profileConfirmedIds;
             lock (_ownershipGate)
             {
                 var owned = new List<int>(_ownedProcesses.Count);
@@ -166,6 +168,13 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
                     .Distinct()
                     .Order()
                     .ToArray();
+                profileConfirmedIds = _ownedProcesses.Values
+                    .Where(identity => !identity.ProcessHandle.HasExited && identity.ProfileConfirmed)
+                    .Select(identity => identity.ProcessId)
+                    .Where(distinctIds.Contains)
+                    .Distinct()
+                    .Order()
+                    .ToArray();
             }
 
             return new Zapret2ProcessSnapshot(
@@ -175,7 +184,8 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
                     ? $"Найдено процессов winws2: {distinctIds.Length}."
                     : "Процесс winws2 не найден.")
             {
-                OwnedProcessIds = ownedIds
+                OwnedProcessIds = ownedIds,
+                ProfileConfirmedProcessIds = profileConfirmedIds
             };
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -280,6 +290,7 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
                 process.Id,
                 executablePath,
                 startTimeUtcTicks,
+                ProfileConfirmed: true,
                 process);
 
             lock (_ownershipGate)
@@ -554,6 +565,7 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
         int ProcessId,
         string ExecutablePath,
         long? StartTimeUtcTicks,
+        bool ProfileConfirmed,
         Process ProcessHandle);
 
     private readonly record struct OwnedProcessStopResult(bool Stopped, bool SafeToForget);
