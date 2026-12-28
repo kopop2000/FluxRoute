@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using FluxRoute.Core.Models;
 
@@ -62,6 +64,7 @@ public static partial class Zapret2RecipeMutationGenerator
                     yield return recipe with
                     {
                         Arguments = arguments,
+                        MutationSha256 = ComputeMutationSha256(recipe.Init, arguments),
                         IsParameterMutation = true,
                         MutationDescription = $"{handler}.repeats={mutation.Value} (действие {argumentIndex + 1})"
                     };
@@ -81,12 +84,25 @@ public static partial class Zapret2RecipeMutationGenerator
                     yield return recipe with
                     {
                         Arguments = arguments,
+                        MutationSha256 = ComputeMutationSha256(recipe.Init, arguments),
                         IsParameterMutation = true,
                         MutationDescription = $"{handler}.seqovl={mutation.Value} (действие {argumentIndex + 1})"
                     };
                 }
             }
         }
+    }
+
+    private static string ComputeMutationSha256(string? init, IReadOnlyList<string> arguments)
+    {
+        // NUL delimiters keep the ordered argument sequence unambiguous. The version prefix
+        // allows the canonical format to evolve without colliding with older saved mutations.
+        var canonical = "fluxroute-zapret2-mutation-v1\0"
+            + (init ?? string.Empty)
+            + "\0"
+            + string.Join("\0", arguments);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))
+            .ToLowerInvariant();
     }
 
     private static IEnumerable<(string Argument, int Value)> GenerateParameterValues(
