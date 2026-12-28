@@ -29,10 +29,10 @@ public sealed class AdaptiveOptimizationJournal : IAsyncDisposable
         var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         _textWriter = new StreamWriter(new FileStream(
             TextLogPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 16 * 1024, FileOptions.Asynchronous),
-            encoding) { AutoFlush = true };
+            encoding);
         _jsonWriter = new StreamWriter(new FileStream(
             EventsLogPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 16 * 1024, FileOptions.Asynchronous),
-            encoding) { AutoFlush = true };
+            encoding);
     }
 
     public string DirectoryPath { get; }
