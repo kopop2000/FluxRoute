@@ -42,6 +42,26 @@ public sealed class Zapret2ProcessHostTests
     }
 
     [Fact]
+    public void Snapshot_AdoptsExistingProcess_WhenExactFluxRouteEnginePathMatches()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var executable = Path.Combine(sandbox.Path, "winws2.exe");
+        File.WriteAllText(executable, "runtime marker");
+        using var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            _ => [Process.GetCurrentProcess()],
+            _ => executable,
+            () => [executable]);
+
+        var snapshot = host.Snapshot();
+
+        Assert.True(snapshot.IsKnown);
+        Assert.True(snapshot.IsRunning);
+        Assert.True(snapshot.IsOwnedRunning);
+        Assert.Contains(Process.GetCurrentProcess().Id, snapshot.OwnedProcessIds);
+    }
+
+    [Fact]
     public void Snapshot_ReturnsUnknownState_WhenWindowsProcessEnumerationFails()
     {
         using var host = new Zapret2ProcessHost(
