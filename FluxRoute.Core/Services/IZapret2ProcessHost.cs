@@ -5,7 +5,8 @@ namespace FluxRoute.Core.Services;
 public sealed record Zapret2ProcessSnapshot(
     bool IsRunning,
     IReadOnlyList<int> ProcessIds,
-    string Detail);
+    string Detail,
+    bool IsKnown = true);
 
 public interface IZapret2ProcessHost
 {
