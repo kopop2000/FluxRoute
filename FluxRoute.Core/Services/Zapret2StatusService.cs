@@ -85,7 +85,11 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         };
 
         var result = await _processHost.StartAsync(request, ct).ConfigureAwait(false);
-        if (!result.Success)
+        if (result.Success)
+        {
+            PublishProcessSnapshot(ReadProcessSnapshotSafely());
+        }
+        else
         {
             PublishFailureSnapshot(result.Message);
         }
@@ -186,12 +190,11 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         return new Zapret2OperationResult(false, message);
     }
 
-    private void PublishFailureSnapshot(string message)
+    private Zapret2ProcessSnapshot ReadProcessSnapshotSafely()
     {
-        Zapret2ProcessSnapshot snapshot;
         try
         {
-            snapshot = _processHost.Snapshot()
+            return _processHost.Snapshot()
                 ?? new Zapret2ProcessSnapshot(
                     false,
                     Array.Empty<int>(),
@@ -201,14 +204,18 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             _logger.LogWarning(exception,
-                "Не удалось обновить состояние winws2 после неудачной операции.");
-            snapshot = new Zapret2ProcessSnapshot(
+                "Не удалось обновить состояние winws2.");
+            return new Zapret2ProcessSnapshot(
                 false,
                 Array.Empty<int>(),
                 "Не удалось безопасно проверить процессы winws2.",
                 IsKnown: false);
         }
+    }
 
+    private void PublishFailureSnapshot(string message)
+    {
+        var snapshot = ReadProcessSnapshotSafely();
         _current = _current with
         {
             Status = ProtectionStatus.Error,
