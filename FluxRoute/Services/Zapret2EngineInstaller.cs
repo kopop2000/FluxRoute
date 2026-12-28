@@ -63,20 +63,9 @@ public sealed class Zapret2EngineInstaller
             if (!Environment.Is64BitOperatingSystem || !Environment.Is64BitProcess)
                 throw new PlatformNotSupportedException("Для этого комплекта требуется 64-разрядная Windows и 64-разрядный процесс FluxRoute.");
 
-            var existing = Zapret2EngineLocator.FindEngineDirectory();
-            if (existing is not null
-                && !string.Equals(
-                    Path.GetFullPath(existing),
-                    Path.GetFullPath(InstallDirectory),
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return new Zapret2EngineInstallResult(
-                    true,
-                    true,
-                    existing,
-                    "Совместимый комплект Zapret2 уже найден. Существующий движок не изменён.");
-            }
-
+            // Install the pinned bundle into the per-user location even when an older,
+            // merely compatible app-local bundle exists. The locator prefers this pinned path;
+            // the legacy directory remains untouched as a fallback/rollback option.
             var targetDirectory = InstallDirectory;
             if (Zapret2EngineLocator.IsCompatibleEngineDirectory(targetDirectory)
                 && IsPinnedInstall(targetDirectory))
