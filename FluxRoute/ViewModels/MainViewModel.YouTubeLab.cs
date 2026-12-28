@@ -77,7 +77,8 @@ public partial class MainViewModel
     public bool YouTubeLabCanInstallEngine =>
         _youtubeLabEngineInstaller is not null
         && !_youtubeLabEngineInstallInProgress
-        && !YouTubeLabStatus.IsRunning;
+        && !YouTubeLabStatus.IsRunning
+        && !Zapret2Status.Winws2Running;
     public bool YouTubeLabCanCancelEngineInstall =>
         _youtubeLabEngineInstallInProgress && _youtubeLabEngineInstallCancellation is not null;
     public bool YouTubeLabIsRunning => YouTubeLabStatus.IsRunning;
@@ -85,12 +86,16 @@ public partial class MainViewModel
         _youtubeLabService is not null
         && YouTubeLabEngineInstalled
         && !YouTubeLabStatus.IsRunning
-        && !_youtubeLabEngineInstallInProgress;
+        && !_youtubeLabEngineInstallInProgress
+        && !IsRunning
+        && !Zapret2Status.Winws2Running;
     public bool YouTubeLabCanCancel => _youtubeLabService is not null && YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanApply =>
         _youtubeLabLastSuccessfulRun is { Success: true, BestCandidate: not null }
         && !YouTubeLabStatus.IsRunning
-        && !_youtubeLabEngineInstallInProgress;
+        && !_youtubeLabEngineInstallInProgress
+        && !IsRunning
+        && !Zapret2Status.Winws2Running;
     public bool YouTubeLabHasLogs =>
         (!string.IsNullOrWhiteSpace(YouTubeLabStatus.LogDirectory)
             && Directory.Exists(YouTubeLabStatus.LogDirectory))
