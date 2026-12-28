@@ -1680,13 +1680,27 @@ public partial class MainViewModel
         List<Process> owned = [];
         foreach (var info in OwnedProcessPolicy.EnumerateOwned(EngineBinDir))
         {
+            Process? candidate = null;
             try
             {
-                owned.Add(Process.GetProcessById(info.Pid));
+                candidate = Process.GetProcessById(info.Pid);
+                if (!OwnedProcessPolicy.MatchesProcessIdentity(info, candidate))
+                {
+                    candidate.Dispose();
+                    candidate = null;
+                    continue;
+                }
+
+                owned.Add(candidate);
+                candidate = null;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                // Процесс уже завершился — пропускаем.
+                // Процесс завершился или перестал совпадать с исходной записью; его не трогаем.
+            }
+            finally
+            {
+                candidate?.Dispose();
             }
         }
 
