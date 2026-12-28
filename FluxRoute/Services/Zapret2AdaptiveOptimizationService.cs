@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 using FluxRoute.Core.Models;
 using FluxRoute.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -37,7 +38,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _latestRun = LoadLatestRun();
-        _lastSuccessfulRun = _latestRun is { Success: true } ? _latestRun : null;
+        _lastSuccessfulRun = _latestRun is { Success: true } ? _latestRun : LoadLastSuccessfulRun();
         if (_latestRun is not null)
         {
             _logger.LogInformation(
@@ -126,7 +127,6 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _activeCancellation = linked;
             _activeRunCompletion = completion;
-            _lastSuccessfulRun = null;
         }
 
         var runTask = RunCoreAsync(NormalizeOptions(options), linked.Token);
@@ -408,6 +408,15 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             var catalogue = await _catalog.LoadAsync(cataloguePath, cancellationToken)
                 .ConfigureAwait(false);
             var recipes = catalogue.Take(options.MaximumCatalogCandidates).ToArray();
+            var scanSeed = RandomNumberGenerator.GetInt32(1, int.MaxValue);
+            var scanOrder = recipes.ToArray();
+            var scanRandom = new Random(scanSeed);
+            for (var index = scanOrder.Length - 1; index > 0; index--)
+            {
+                var swapIndex = scanRandom.Next(index + 1);
+                (scanOrder[index], scanOrder[swapIndex]) = (scanOrder[swapIndex], scanOrder[index]);
+            }
+
             totalSteps = 3 + recipes.Length;
 
             await WriteLogAsync(journal, runId, AdaptiveOptimizationPhase.CatalogLoading,
@@ -418,6 +427,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                     ["cataloguePath"] = cataloguePath,
                     ["availableRecipes"] = catalogue.Count,
                     ["scheduledRecipes"] = recipes.Length,
+                    ["scanOrder"] = "Seeded Fisher-Yates shuffle",
+                    ["scanSeed"] = scanSeed,
                     ["timestampDependentRecipes"] = recipes.Count(recipe => recipe.NeedsTimestamps),
                     ["unsupportedRecipesSkipped"] = 484 - catalogue.Count
                 }, cancellationToken).ConfigureAwait(false);
@@ -439,7 +450,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 TotalSteps = totalSteps
             });
 
-            foreach (var recipe in recipes)
+            foreach (var recipe in scanOrder)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -1001,7 +1012,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         lock (_sync)
         {
             _latestRun = run;
-            _lastSuccessfulRun = run.Success ? run : null;
+            if (run.Success)
+                _lastSuccessfulRun = run;
         }
     }
 
@@ -1060,6 +1072,48 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(exception, "Не удалось просмотреть каталог прошлых результатов YouTube Adaptive Lab.");
+        }
+
+        return null;
+    }
+
+    private AdaptiveOptimizationRunResult? LoadLastSuccessfulRun()
+    {
+        var root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FluxRoute",
+            "adaptive-results");
+
+        if (!Directory.Exists(root))
+            return null;
+
+        try
+        {
+            foreach (var path in Directory.EnumerateFiles(root, "best-recipe.json", SearchOption.AllDirectories)
+                .OrderByDescending(File.GetLastWriteTimeUtc))
+            {
+                try
+                {
+                    var json = File.ReadAllText(path);
+                    var result = JsonSerializer.Deserialize<AdaptiveOptimizationRunResult>(json, JsonOptions);
+                    if (result is { Success: true, BestStartRequest: not null, BestCandidate: not null }
+                        && Directory.Exists(result.ResultDirectory))
+                    {
+                        return result;
+                    }
+                }
+                catch (Exception exception) when (
+                    exception is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    _logger.LogWarning(exception,
+                        "Не удалось восстановить предыдущий успешный профиль из {Path}.", path);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception,
+                "Не удалось просмотреть историю успешных результатов YouTube Adaptive Lab.");
         }
 
         return null;
