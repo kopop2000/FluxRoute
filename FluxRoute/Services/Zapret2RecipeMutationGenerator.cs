@@ -11,6 +11,18 @@ public static partial class Zapret2RecipeMutationGenerator
 {
     private static readonly int[] RepeatsValues = [1, 2, 3];
     private static readonly int[] SequenceOverlapValues = [128, 256, 512, 1024];
+    private static readonly HashSet<string> RepeatsHandlers = new(StringComparer.Ordinal)
+    {
+        "fake",
+        "multisplit",
+        "hostfakesplit",
+        "tcpseg"
+    };
+    private static readonly HashSet<string> SequenceOverlapHandlers = new(StringComparer.Ordinal)
+    {
+        "multisplit",
+        "multidisorder"
+    };
 
     public static IEnumerable<Zapret2AdaptiveRecipe> Generate(
         Zapret2AdaptiveRecipe recipe,
@@ -33,36 +45,42 @@ public static partial class Zapret2RecipeMutationGenerator
                 continue;
 
             var handler = action[..separator];
-            foreach (var mutation in GenerateParameterValues(argument, "repeats", RepeatsValues))
+            if (RepeatsHandlers.Contains(handler))
             {
-                if (generated >= maximumMutations)
-                    yield break;
-
-                var arguments = recipe.Arguments.ToArray();
-                arguments[argumentIndex] = mutation.Argument;
-                generated++;
-                yield return recipe with
+                foreach (var mutation in GenerateParameterValues(argument, "repeats", RepeatsValues))
                 {
-                    Arguments = arguments,
-                    IsParameterMutation = true,
-                    MutationDescription = $"{handler}.repeats={mutation.Value} (действие {argumentIndex + 1})"
-                };
+                    if (generated >= maximumMutations)
+                        yield break;
+
+                    var arguments = recipe.Arguments.ToArray();
+                    arguments[argumentIndex] = mutation.Argument;
+                    generated++;
+                    yield return recipe with
+                    {
+                        Arguments = arguments,
+                        IsParameterMutation = true,
+                        MutationDescription = $"{handler}.repeats={mutation.Value} (действие {argumentIndex + 1})"
+                    };
+                }
             }
 
-            foreach (var mutation in GenerateParameterValues(argument, "seqovl", SequenceOverlapValues))
+            if (SequenceOverlapHandlers.Contains(handler))
             {
-                if (generated >= maximumMutations)
-                    yield break;
-
-                var arguments = recipe.Arguments.ToArray();
-                arguments[argumentIndex] = mutation.Argument;
-                generated++;
-                yield return recipe with
+                foreach (var mutation in GenerateParameterValues(argument, "seqovl", SequenceOverlapValues))
                 {
-                    Arguments = arguments,
-                    IsParameterMutation = true,
-                    MutationDescription = $"{handler}.seqovl={mutation.Value} (действие {argumentIndex + 1})"
-                };
+                    if (generated >= maximumMutations)
+                        yield break;
+
+                    var arguments = recipe.Arguments.ToArray();
+                    arguments[argumentIndex] = mutation.Argument;
+                    generated++;
+                    yield return recipe with
+                    {
+                        Arguments = arguments,
+                        IsParameterMutation = true,
+                        MutationDescription = $"{handler}.seqovl={mutation.Value} (действие {argumentIndex + 1})"
+                    };
+                }
             }
         }
     }
