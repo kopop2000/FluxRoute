@@ -200,7 +200,9 @@ public partial class MainViewModel
             {
                 _zapret2UserStopped = false;
                 await _zapret2StatusService.CheckAsync(
-                    new Zapret2HealthInput(false, false, false, false, false, false, false, false, false, false),
+                    new Zapret2HealthInput(
+                        false, false, false, false, false, false, false, false, false, false,
+                        Winws2StateKnown: false),
                     "—",
                     null,
                     ct).ConfigureAwait(true);
