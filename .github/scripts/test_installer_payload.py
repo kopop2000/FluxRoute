@@ -17,6 +17,7 @@ UPDATES_VIEW_MODEL = ROOT / "FluxRoute" / "ViewModels" / "UpdatesViewModel.cs"
 ADAPTIVE_JOURNAL = ROOT / "FluxRoute" / "Services" / "AdaptiveOptimizationJournal.cs"
 ADAPTIVE_SERVICE = ROOT / "FluxRoute" / "Services" / "Zapret2AdaptiveOptimizationService.cs"
 ADAPTIVE_PROBE_RUNNER = ROOT / "FluxRoute" / "Services" / "Zapret2AdaptiveProbeRunner.cs"
+YOUTUBE_LAB_PAGE = ROOT / "FluxRoute" / "Views" / "Tabs" / "YouTubeLabPage.xaml"
 
 
 class InstallerPayloadContractTests(unittest.TestCase):
@@ -30,6 +31,7 @@ class InstallerPayloadContractTests(unittest.TestCase):
         cls.adaptive_journal_text = ADAPTIVE_JOURNAL.read_text(encoding="utf-8")
         cls.adaptive_service_text = ADAPTIVE_SERVICE.read_text(encoding="utf-8")
         cls.adaptive_probe_runner_text = ADAPTIVE_PROBE_RUNNER.read_text(encoding="utf-8")
+        cls.youtube_lab_page_text = YOUTUBE_LAB_PAGE.read_text(encoding="utf-8")
 
     def test_inno_installer_copies_all_adaptive_payload_directories(self) -> None:
         required_entries = {
@@ -103,6 +105,18 @@ class InstallerPayloadContractTests(unittest.TestCase):
         self.assertIn("if (Updates.HasLegacyEngine)", self.main_view_model_text)
         self.assertIn("if (!_getAutoUpdateEnabled() || !HasLegacyEngine) return;", self.updates_view_model_text)
         self.assertIn("YouTube Adaptive Lab", self.main_view_model_text)
+
+    def test_youtube_lab_progress_bars_use_one_way_read_only_bindings(self) -> None:
+        root = ET.fromstring(self.youtube_lab_page_text)
+        progress_bar_tag = "{http://schemas.microsoft.com/winfx/2006/xaml/presentation}ProgressBar"
+        progress_bars = list(root.iter(progress_bar_tag))
+        self.assertGreaterEqual(len(progress_bars), 2)
+
+        for index, progress_bar in enumerate(progress_bars):
+            with self.subTest(progress_bar=index):
+                value_binding = progress_bar.attrib.get("Value", "")
+                self.assertIn("{Binding ", value_binding)
+                self.assertIn("Mode=OneWay", value_binding)
 
     def test_adaptive_run_writes_durable_readable_structured_and_probe_logs(self) -> None:
         self.assertIn('Path.Combine(directory, "run.log")', self.adaptive_journal_text)
