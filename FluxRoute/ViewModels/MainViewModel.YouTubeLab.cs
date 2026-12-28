@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
 using FluxRoute.Core.Models;
 using FluxRoute.Core.Services;
+using FluxRoute.Services;
 using Application = System.Windows.Application;
 
 namespace FluxRoute.ViewModels;
@@ -14,6 +15,10 @@ public partial class MainViewModel
     private AdaptiveOptimizationRunResult? _youtubeLabLastRun;
     private AdaptiveOptimizationRunResult? _youtubeLabLastSuccessfulRun;
     private string? _youtubeLabCurrentMessage;
+    private Zapret2EngineInstaller? _youtubeLabEngineInstaller;
+    private bool _youtubeLabEngineInstallInProgress;
+    private int _youtubeLabEngineInstallPercent;
+    private string _youtubeLabEngineInstallMessage = "Комплект Zapret2 ещё не проверен.";
 
     public AdaptiveOptimizationSnapshot YouTubeLabStatus =>
         _youtubeLabService?.Current ?? new AdaptiveOptimizationSnapshot
@@ -55,8 +60,22 @@ public partial class MainViewModel
     public string YouTubeLabResultDirectory =>
         YouTubeLabStatus.ResultDirectory ?? _youtubeLabLastRun?.ResultDirectory ?? "—";
 
+    public bool YouTubeLabEngineInstalled =>
+        Zapret2EngineLocator.FindEngineDirectory() is not null;
+    public string YouTubeLabEngineStatusText =>
+        YouTubeLabEngineInstalled
+            ? $"Zapret2 готов: {Zapret2EngineLocator.FindEngineDirectory()}"
+            : _youtubeLabEngineInstallMessage;
+    public string YouTubeLabEngineInstallProgressText =>
+        _youtubeLabEngineInstallInProgress
+            ? $"{_youtubeLabEngineInstallPercent}% · {_youtubeLabEngineInstallMessage}"
+            : _youtubeLabEngineInstallMessage;
+    public double YouTubeLabEngineInstallProgressValue => _youtubeLabEngineInstallPercent;
+    public bool YouTubeLabCanInstallEngine =>
+        _youtubeLabEngineInstaller is not null && !_youtubeLabEngineInstallInProgress;
     public bool YouTubeLabIsRunning => YouTubeLabStatus.IsRunning;
-    public bool YouTubeLabCanStart => _youtubeLabService is not null && !YouTubeLabStatus.IsRunning;
+    public bool YouTubeLabCanStart =>
+        _youtubeLabService is not null && YouTubeLabEngineInstalled && !YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanCancel => _youtubeLabService is not null && YouTubeLabStatus.IsRunning;
     public bool YouTubeLabCanApply =>
         _youtubeLabLastSuccessfulRun is { Success: true, BestCandidate: not null }
@@ -72,16 +91,21 @@ public partial class MainViewModel
         || (!string.IsNullOrWhiteSpace(_youtubeLabLastRun?.ResultDirectory)
             && Directory.Exists(_youtubeLabLastRun.ResultDirectory));
 
-    private void InitializeYouTubeLab(IZapret2AdaptiveOptimizationService? service)
+    private void InitializeYouTubeLab(
+        IZapret2AdaptiveOptimizationService? service,
+        Zapret2EngineInstaller? engineInstaller)
     {
-        if (service is null)
-            return;
-
+        _youtubeLabEngineInstaller = engineInstaller;
         _youtubeLabService = service;
         _youtubeLabLastRun = service.LatestRun ?? service.LastSuccessfulRun;
         _youtubeLabLastSuccessfulRun = service.LastSuccessfulRun;
         _youtubeLabCurrentMessage = _youtubeLabLastRun?.Message;
-        _youtubeLabService.Updated += OnYouTubeLabUpdated;
+        if (_youtubeLabService is not null)
+            _youtubeLabService.Updated += OnYouTubeLabUpdated;
+
+        OnPropertyChanged(nameof(YouTubeLabEngineInstalled));
+        OnPropertyChanged(nameof(YouTubeLabEngineStatusText));
+        StartYouTubeLabCommand.NotifyCanExecuteChanged();
     }
 
     private void OnYouTubeLabUpdated(AdaptiveOptimizationSnapshot snapshot)
@@ -89,6 +113,8 @@ public partial class MainViewModel
         void Notify()
         {
             OnPropertyChanged(nameof(YouTubeLabStatus));
+            OnPropertyChanged(nameof(YouTubeLabEngineInstalled));
+            OnPropertyChanged(nameof(YouTubeLabEngineStatusText));
             OnPropertyChanged(nameof(YouTubeLabProgressText));
             OnPropertyChanged(nameof(YouTubeLabProgressValue));
             OnPropertyChanged(nameof(YouTubeLabBestScoreText));
@@ -100,6 +126,7 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(YouTubeLabCanStart));
             OnPropertyChanged(nameof(YouTubeLabCanCancel));
             OnPropertyChanged(nameof(YouTubeLabCanApply));
+            OnPropertyChanged(nameof(YouTubeLabCanInstallEngine));
             OnPropertyChanged(nameof(YouTubeLabHasLogs));
             OnPropertyChanged(nameof(YouTubeLabHasResults));
             StartYouTubeLabCommand.NotifyCanExecuteChanged();
@@ -122,6 +149,62 @@ public partial class MainViewModel
 
     private bool CanStartYouTubeLab() => YouTubeLabCanStart;
     private bool CanCancelYouTubeLab() => YouTubeLabCanCancel;
+    private bool CanInstallYouTubeLabEngine() => YouTubeLabCanInstallEngine;
+
+    [RelayCommand(CanExecute = nameof(CanInstallYouTubeLabEngine))]
+    private async Task InstallZapret2EngineAsync()
+    {
+        if (_youtubeLabEngineInstaller is null)
+            return;
+
+        _youtubeLabEngineInstallInProgress = true;
+        _youtubeLabEngineInstallPercent = 0;
+        _youtubeLabEngineInstallMessage = "Подготовка официального комплекта Zapret2…";
+        NotifyYouTubeLabEngineInstallState();
+
+        Logs.Add("[YouTube Lab] Начата установка/проверка официального комплекта Zapret2.");
+        try
+        {
+            var progress = new Progress<Zapret2EngineInstallProgress>(item =>
+            {
+                _youtubeLabEngineInstallPercent = item.Percent;
+                _youtubeLabEngineInstallMessage = item.Message;
+                NotifyYouTubeLabEngineInstallState();
+            });
+
+            var result = await _youtubeLabEngineInstaller.InstallAsync(progress, CancellationToken.None)
+                .ConfigureAwait(true);
+            _youtubeLabEngineInstallPercent = 100;
+            _youtubeLabEngineInstallMessage = result.Message;
+            Logs.Add("[YouTube Lab] " + result.Message);
+            AddToRecentLogs(result.Success
+                ? "✅ Комплект Zapret2 готов"
+                : "⚠️ Комплект Zapret2 не установлен");
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _youtubeLabEngineInstallMessage = "Ошибка установки Zapret2: " + exception.Message;
+            Logs.Add("[YouTube Lab] ❌ " + _youtubeLabEngineInstallMessage);
+            AddToRecentLogs("❌ Ошибка установки Zapret2");
+        }
+        finally
+        {
+            _youtubeLabEngineInstallInProgress = false;
+            NotifyYouTubeLabEngineInstallState();
+        }
+    }
+
+    private void NotifyYouTubeLabEngineInstallState()
+    {
+        OnPropertyChanged(nameof(YouTubeLabEngineInstalled));
+        OnPropertyChanged(nameof(YouTubeLabEngineStatusText));
+        OnPropertyChanged(nameof(YouTubeLabEngineInstallProgressText));
+        OnPropertyChanged(nameof(YouTubeLabEngineInstallProgressValue));
+        OnPropertyChanged(nameof(YouTubeLabCanInstallEngine));
+        OnPropertyChanged(nameof(YouTubeLabCanStart));
+        InstallZapret2EngineCommand.NotifyCanExecuteChanged();
+        StartYouTubeLabCommand.NotifyCanExecuteChanged();
+    }
     private bool CanApplyYouTubeLabBest() => YouTubeLabCanApply;
 
     [RelayCommand(CanExecute = nameof(CanStartYouTubeLab))]
@@ -129,6 +212,14 @@ public partial class MainViewModel
     {
         if (_youtubeLabService is null)
             return;
+
+        if (!YouTubeLabEngineInstalled)
+        {
+            _youtubeLabCurrentMessage = "Сначала установите совместимый комплект Zapret2.";
+            OnPropertyChanged(nameof(YouTubeLabResultText));
+            Logs.Add("[YouTube Lab] Запуск отклонён: winws2 не установлен.");
+            return;
+        }
 
         _youtubeLabCurrentMessage = "Запускается автономный подбор Zapret2…";
         OnPropertyChanged(nameof(YouTubeLabResultText));
