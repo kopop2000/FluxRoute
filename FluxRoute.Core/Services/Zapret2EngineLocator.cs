@@ -180,7 +180,7 @@ public static class Zapret2EngineLocator
         var length = new FileInfo(path).Length;
         using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var gitSha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
-        gitSha1.AppendData(Encoding.ASCII.GetBytes($"blob {length}\\0"));
+        gitSha1.AppendData(Encoding.ASCII.GetBytes($"blob {length}\0"));
 
         using var stream = new FileStream(
             path,
