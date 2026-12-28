@@ -100,40 +100,6 @@ public static class AppUpdateCopyPolicy
     }
 
     /// <summary>
-    /// Если это старая установка без engine2/, добавляет pinned Zapret2-комплект из нового
-    /// пакета ровно один раз. Уже существующий engine2/ никогда не перезаписывается.
-    /// </summary>
-    public static string BuildZapret2EngineInstallIfMissingCommand(string sourceRoot, string targetRoot)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetRoot);
-
-        static string EscapeBatchPath(string value) =>
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(value))
-                .Replace("%", "%%", StringComparison.Ordinal);
-
-        var sourceEngine = EscapeBatchPath(Path.Combine(sourceRoot, "engine2"));
-        var targetEngine = EscapeBatchPath(Path.Combine(targetRoot, "engine2"));
-        var targetExecutable = EscapeBatchPath(Path.Combine(targetEngine, "winws2.exe"));
-        return string.Join(Environment.NewLine, new[]
-        {
-            $"if not exist \"{targetExecutable}\" (",
-            $"    robocopy \"{sourceEngine}\" \"{targetEngine}\" /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP",
-            "    if errorlevel 8 goto update_abort_zapret2_engine",
-            ")"
-        });
-    }
-
-    /// <summary>Проверяет, что portable-пакет содержит исполняемый файл Zapret2.</summary>
-    public static string BuildZapret2EngineSourceExistsCommand(string sourceRoot)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
-        var executable = Path.Combine(sourceRoot, "engine2", "winws2.exe")
-            .Replace("%", "%%", StringComparison.Ordinal);
-        return $"if not exist \"{executable}\" goto update_abort_zapret2_engine";
-    }
-
-    /// <summary>
     /// Команда, обновляющая время изменения всех файлов пакета перед копированием.
     ///
     /// ═══ Ревью 6: robocopy иногда пропускает файл с тем же размером и тем же временем изменения
