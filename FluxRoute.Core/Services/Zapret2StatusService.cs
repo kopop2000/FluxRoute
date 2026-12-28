@@ -29,6 +29,18 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         };
     }
 
+    public void PublishProcessSnapshot(Zapret2ProcessSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        _current = _current with
+        {
+            Winws2Running = snapshot.IsRunning,
+            Winws2StateKnown = snapshot.IsKnown,
+            StrategyActive = snapshot.IsProfileConfirmed,
+            CheckedAt = DateTimeOffset.Now
+        };
+    }
+
     public Task<Zapret2StatusSnapshot> CheckAsync(
         Zapret2HealthInput input,
         string activeProfile,
