@@ -38,7 +38,7 @@ public sealed class Zapret2EngineLocatorTests
     }
 
     [Fact]
-    public void PrefersPerUserRuntimeOverOlderAppLocalZapret2Bundle()
+    public void SearchesPerUserRuntimeFirst_ButRejectsUnpinnedBundle()
     {
         using var sandbox = new TemporaryDirectory();
         var applicationDirectory = Path.Combine(sandbox.Path, "application");
