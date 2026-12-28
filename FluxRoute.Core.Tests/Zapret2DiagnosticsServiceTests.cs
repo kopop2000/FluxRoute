@@ -41,6 +41,39 @@ public sealed class Zapret2DiagnosticsServiceTests
     }
 
     [Fact]
+    public async Task CollectAsync_FindsWinDivertBesideOfficialBundleExecutable()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var profile = Path.Combine(sandbox.Path, "profile.lua");
+        await File.WriteAllTextAsync(profile, "-- test");
+        await File.WriteAllTextAsync(Path.Combine(sandbox.Path, "WinDivert.dll"), "dll marker");
+        await File.WriteAllTextAsync(Path.Combine(sandbox.Path, "WinDivert64.sys"), "driver marker");
+        await File.WriteAllTextAsync(Path.Combine(sandbox.Path, "winws2.exe"), "engine marker");
+
+        var processHost = new Mock<IZapret2ProcessHost>();
+        processHost.Setup(x => x.Snapshot())
+            .Returns(new Zapret2ProcessSnapshot(
+                IsRunning: false,
+                ProcessIds: Array.Empty<int>(),
+                Detail: "Остановлен."));
+
+        var service = new Zapret2DiagnosticsService(
+            processHost.Object,
+            Mock.Of<IConnectivityChecker>(),
+            trafficMonitor: null,
+            logger: Mock.Of<ILogger<Zapret2DiagnosticsService>>());
+
+        var health = await service.CollectAsync(
+            sandbox.Path,
+            profile,
+            logPath: null,
+            targets: Array.Empty<TargetEntry>(),
+            userStopped: true);
+
+        Assert.True(health.WinDivertAvailable);
+    }
+
+    [Fact]
     public async Task CollectAsync_DoesNotConfirmProfileForRecoveredOrphanProcess()
     {
         using var sandbox = new TemporaryDirectory();
