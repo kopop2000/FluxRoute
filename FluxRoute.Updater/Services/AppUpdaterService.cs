@@ -38,18 +38,18 @@ public class AppUpdaterService : IAppUpdaterService
 {
     // GitHub REST API для получения последнего релиза
     private const string GitHubApiReleasesUrl =
-        "https://api.github.com/repos/klondike0x/FluxRoute/releases/latest";
+        "https://api.github.com/repos/kopop2000/FluxRoute/releases/latest";
 
     // Atom-лента релизов — fallback при лимитах API (не является GitHub API, лимитов нет)
     private const string ReleasesAtomUrl =
-        "https://github.com/klondike0x/FluxRoute/releases.atom";
+        "https://github.com/kopop2000/FluxRoute/releases.atom";
 
     // Прямой URL скачивания (не API, CDN GitHub — лимитов нет)
     private const string DownloadUrlTemplate =
-        "https://github.com/klondike0x/FluxRoute/releases/download/{0}/FluxRoute-{0}-portable.zip";
+        "https://github.com/kopop2000/FluxRoute/releases/download/{0}/FluxRoute-{0}-portable.zip";
 
     private const string InstallerDownloadUrlTemplate =
-        "https://github.com/klondike0x/FluxRoute/releases/download/{0}/FluxRoute-{0}-installer.exe";
+        "https://github.com/kopop2000/FluxRoute/releases/download/{0}/FluxRoute-{0}-installer.exe";
 
     private const string InstallerRegistryKey = @"Software\FluxRoute";
 
