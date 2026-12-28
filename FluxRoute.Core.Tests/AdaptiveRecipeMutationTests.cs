@@ -35,6 +35,28 @@ public sealed class AdaptiveRecipeMutationTests
     }
 
     [Fact]
+    public void GenerateMutations_EmitsDeterministicHashForExactMutatedArguments()
+    {
+        var recipe = new Zapret2AdaptiveRecipe
+        {
+            Number = 9,
+            Name = "hash test",
+            RecipeSha256 = new string('a', 64),
+            Init = "custom_init()",
+            Arguments = ["--lua-desync=multisplit:pos=1,midsld:repeats=1"]
+        };
+
+        var firstRun = Zapret2RecipeMutationGenerator.Generate(recipe, 1).Single();
+        var secondRun = Zapret2RecipeMutationGenerator.Generate(recipe, 1).Single();
+
+        Assert.Equal(recipe.RecipeSha256, firstRun.RecipeSha256);
+        Assert.Matches("^[0-9a-f]{64}$", firstRun.MutationSha256);
+        Assert.Equal(firstRun.MutationSha256, secondRun.MutationSha256);
+        Assert.NotEqual(recipe.RecipeSha256, firstRun.MutationSha256);
+        Assert.NotEqual(recipe.Arguments[0], firstRun.Arguments[0]);
+    }
+
+    [Fact]
     public void GenerateMutations_ChangesNumericSequenceOverlapOnlyForNumericHandlers()
     {
         var recipe = new Zapret2AdaptiveRecipe
