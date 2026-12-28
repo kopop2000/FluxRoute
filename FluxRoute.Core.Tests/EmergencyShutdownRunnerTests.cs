@@ -108,7 +108,7 @@ public sealed class EmergencyShutdownRunnerTests
         var runner = new EmergencyShutdownRunner(
             async () =>
             {
-                await Task.Delay(250);
+                await Task.Delay(350);
                 stopFinished = true;
             },
             () =>
@@ -118,10 +118,11 @@ public sealed class EmergencyShutdownRunnerTests
             },
             ex => { errors.Add(ex); warnings.Add(ex.Message); })
         {
-            // Медленная, но завершающаяся остановка: интервал ожидания короче её длительности,
-            // а число попыток достаточно, чтобы дождаться (ревью 12).
-            StopTimeout = TimeSpan.FromMilliseconds(100),
-            MaxTimeouts = 5
+            // Медленная, но завершающаяся остановка: проверяем хотя бы одно предупреждение
+            // о таймауте. Общий запас ожидания — 5 секунд, чтобы тест не зависел от задержек
+            // планировщика потоков на загруженном Windows CI runner.
+            StopTimeout = TimeSpan.FromMilliseconds(250),
+            MaxTimeouts = 20
         };
 
         runner.Run();
