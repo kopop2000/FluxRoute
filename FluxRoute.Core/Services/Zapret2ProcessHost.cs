@@ -65,11 +65,10 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
             var ids = new List<int>(processes.Length);
             var retainedHandles = new HashSet<Process>();
 
-            // Точный список исполняемых файлов текущей установки. Совпадения по имени
-            // процесса или по части пути недостаточно для принятия чужого PID под управление.
-            var knownEngineExecutables = _getKnownEngineExecutables()
-                .Select(Path.GetFullPath)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // Resolve and validate the installed runtime only if we actually encounter
+            // an unowned winws2 process. Normal status polling for an already-owned process
+            // must not re-hash the complete pinned runtime on every snapshot.
+            HashSet<string>? knownEngineExecutables = null;
 
             foreach (var process in processes)
             {
@@ -89,6 +88,10 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
                         // предыдущего снимка. Не заменяем его новым handle по одному PID.
                         continue;
                     }
+
+                    knownEngineExecutables ??= _getKnownEngineExecutables()
+                        .Select(Path.GetFullPath)
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
                     string? executablePath;
                     try
