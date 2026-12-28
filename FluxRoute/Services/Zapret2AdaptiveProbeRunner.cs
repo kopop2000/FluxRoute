@@ -1240,7 +1240,7 @@ throw 'Параметр TCP timestamps недоступен.'
                     VideoId = _videoId,
                     YoutubePageSucceeded = _pageSucceeded,
                     YoutubeHttpStatus = _pageStatus,
-                    YoutubeTimeToFirstByteMilliseconds = _pageTtfb,
+                    YoutubeResponseHeadersMilliseconds = _pageTtfb,
                     YoutubePageBytes = _pageBytes,
                     VideoMetadataSucceeded = _videoMetadataSucceeded,
                     VideoSegmentSucceeded = _segmentBytes > 0,

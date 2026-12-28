@@ -199,6 +199,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             "adaptive-results",
             "latest-run.json");
         AdaptiveProbeMetrics? baseline = null;
+        var baselineVerifiedRepetitions = 0;
         var candidatesTested = 0;
         var candidatesSkipped = 0;
         var completedSteps = 0;
@@ -319,7 +320,20 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 });
             }
 
+            baselineVerifiedRepetitions = baselineTrials.Count(trial =>
+                trial.YoutubePageSucceeded
+                && trial.VideoMetadataSucceeded
+                && trial.VideoSegmentSucceeded);
             baseline = AggregateMetrics(baselineTrials);
+            if (baselineVerifiedRepetitions < 2)
+            {
+                baseline = baseline with
+                {
+                    VideoSegmentSucceeded = false,
+                    VideoSegmentBytesPerSecond = null
+                };
+            }
+
             var baselineEnvironmentFailure = baselineTrials.FirstOrDefault(trial =>
                 string.Equals(trial.FailureStage, "CompetingEngine", StringComparison.Ordinal)
                 || string.Equals(trial.FailureStage, "EngineMissing", StringComparison.Ordinal));
@@ -349,6 +363,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 new Dictionary<string, object?>
                 {
                     ["repetitions"] = baselineTrials.Count,
+                    ["videoVerifiedRepetitions"] = baselineVerifiedRepetitions,
                     ["metrics"] = MetricsDetails(baseline)
                 }, cancellationToken).ConfigureAwait(false);
 
@@ -768,7 +783,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 return failedRun;
             }
 
-            if (baseline.VideoSegmentSucceeded
+            if (baselineVerifiedRepetitions >= 2
+                && baseline.VideoSegmentSucceeded
                 && baseline.VideoSegmentBytesPerSecond is > 0
                 && bestCandidate.Metrics.VideoSegmentBytesPerSecond is { } candidateRate
                 && candidateRate < baseline.VideoSegmentBytesPerSecond.Value * 0.90)
@@ -1052,8 +1068,9 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
     {
         var successes = trials.Count(metrics => metrics.VideoSegmentSucceeded);
         var scores = trials.Select(metrics => Score(metrics, baseline)).ToArray();
+        var successfulScores = scores.Where(score => score > 0).ToArray();
         var stability = trials.Count == 0 ? 0 : (double)successes / trials.Count;
-        var score = scores.Length == 0 ? 0 : scores.Average() * stability;
+        var score = successfulScores.Length == 0 ? 0 : successfulScores.Average() * stability;
         var metrics = AggregateMetrics(trials);
 
         return new AdaptiveCandidateEvaluation
@@ -1081,7 +1098,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             VideoId = preferred.Select(item => item.VideoId).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)),
             YoutubePageSucceeded = trials.Count(item => item.YoutubePageSucceeded) >= (trials.Count + 1) / 2,
             YoutubeHttpStatus = Mode(trials.Select(item => item.YoutubeHttpStatus)),
-            YoutubeTimeToFirstByteMilliseconds = Median(trials.Select(item => item.YoutubeTimeToFirstByteMilliseconds)),
+            YoutubeResponseHeadersMilliseconds = Median(trials.Select(item => item.YoutubeResponseHeadersMilliseconds)),
             YoutubePageBytes = (long)Median(trials.Select(item => (double?)item.YoutubePageBytes)).GetValueOrDefault(),
             VideoMetadataSucceeded = trials.Count(item => item.VideoMetadataSucceeded) >= (trials.Count + 1) / 2,
             VideoSegmentSucceeded = successful.Length > 0,
@@ -1115,8 +1132,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         var relativeRate = candidateRate / Math.Max(1, baselineRate);
         var throughputScore = 35 * Math.Clamp(relativeRate / 1.5, 0, 1);
 
-        var ttfb = metrics.YoutubeTimeToFirstByteMilliseconds.GetValueOrDefault(5000);
-        var ttfbScore = 10 * Math.Clamp(1 - ttfb / 5000, 0, 1);
+        var responseHeaders = metrics.YoutubeResponseHeadersMilliseconds.GetValueOrDefault(5000);
+        var responseHeadersScore = 10 * Math.Clamp(1 - responseHeaders / 5000, 0, 1);
 
         var dns = metrics.DnsMilliseconds.GetValueOrDefault(1000);
         var dnsScore = 5 * Math.Clamp(1 - dns / 1000, 0, 1);
@@ -1130,7 +1147,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         // Доступность страницы (10), метаданных видео (5) и самого сегмента (25)
         // учитывается отдельно от скорости, чтобы быстрый, но неполный ответ не победил.
         return Math.Round(
-            10 + 5 + 25 + throughputScore + ttfbScore + dnsScore + tcpScore + qualityScore,
+            10 + 5 + 25 + throughputScore + responseHeadersScore + dnsScore + tcpScore + qualityScore,
             2);
     }
 
@@ -1181,7 +1198,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             ["videoId"] = metrics.VideoId,
             ["youtubePageSucceeded"] = metrics.YoutubePageSucceeded,
             ["youtubeHttpStatus"] = metrics.YoutubeHttpStatus,
-            ["youtubeTtfbMs"] = metrics.YoutubeTimeToFirstByteMilliseconds,
+            ["youtubeResponseHeadersMs"] = metrics.YoutubeResponseHeadersMilliseconds,
             ["youtubePageBytes"] = metrics.YoutubePageBytes,
             ["videoMetadataSucceeded"] = metrics.VideoMetadataSucceeded,
             ["videoSegmentSucceeded"] = metrics.VideoSegmentSucceeded,
@@ -1326,7 +1343,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         output.AppendLine($"Стабильность: {best.SuccessfulRepetitions}/{best.Repetitions} ({best.Stability:P0})");
         output.AppendLine($"Скорость видеосегмента: {FormatRate(best.Metrics.VideoSegmentBytesPerSecond)}");
         output.AppendLine($"Разрешение тестового потока: {best.Metrics.SelectedVideoHeight?.ToString() ?? "не определено"}p");
-        output.AppendLine($"YouTube TTFB: {best.Metrics.YoutubeTimeToFirstByteMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
+        output.AppendLine($"Время до HTTP-заголовков (DNS/TCP/TLS включены): {best.Metrics.YoutubeResponseHeadersMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
         output.AppendLine($"DNS: {best.Metrics.DnsMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
         output.AppendLine($"TCP connect: {best.Metrics.TcpConnectMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "нет данных"} мс");
         output.AppendLine($"Ping: {best.Metrics.PingMilliseconds?.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ?? "ICMP-ответа нет"} мс");
