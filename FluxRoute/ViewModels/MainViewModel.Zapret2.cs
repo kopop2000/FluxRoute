@@ -54,6 +54,12 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task RepairZapret2Async()
     {
+        if (YouTubeLabStatus.IsRunning)
+        {
+            AddZapret2Log("Восстановление недоступно: выполняется изолированный сетевой эксперимент. Отмените подбор на вкладке YouTube Adaptive Lab.");
+            return;
+        }
+
         if (_youtubeLabEngineInstallInProgress)
         {
             AddZapret2Log("Восстановление недоступно: выполняется установка комплекта Zapret2.");
@@ -81,6 +87,12 @@ public partial class MainViewModel
 
     private async Task StartZapret2Async()
     {
+        if (YouTubeLabStatus.IsRunning)
+        {
+            AddZapret2Log("Ручной запуск недоступен: выполняется изолированный сетевой эксперимент. Отмените подбор на вкладке YouTube Adaptive Lab.");
+            return;
+        }
+
         if (_youtubeLabEngineInstallInProgress)
         {
             AddZapret2Log("Запуск недоступен: выполняется установка комплекта Zapret2.");
@@ -136,6 +148,12 @@ public partial class MainViewModel
 
     private async Task StopZapret2Async()
     {
+        if (YouTubeLabStatus.IsRunning)
+        {
+            AddZapret2Log("Ручная остановка недоступна: тестовым winws2 управляет YouTube Adaptive Lab. Используйте кнопку отмены подбора.");
+            return;
+        }
+
         if (_zapret2StatusService is null)
             return;
 
