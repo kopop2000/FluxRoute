@@ -11,7 +11,12 @@ public sealed record Zapret2ProcessSnapshot(
     /// <summary>PID, запущенные и удерживаемые handle текущим экземпляром FluxRoute.</summary>
     public IReadOnlyList<int> OwnedProcessIds { get; init; } = Array.Empty<int>();
 
+    /// <summary>Процессы, запущенные этим экземпляром FluxRoute с известным запросом профиля.</summary>
+    public IReadOnlyList<int> ProfileConfirmedProcessIds { get; init; } = Array.Empty<int>();
+
     public bool IsOwnedRunning => OwnedProcessIds.Count > 0;
+
+    public bool IsProfileConfirmed => ProfileConfirmedProcessIds.Count > 0;
 }
 
 public interface IZapret2ProcessHost
