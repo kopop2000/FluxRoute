@@ -542,6 +542,12 @@ throw 'Параметр TCP timestamps недоступен.'
         }
     }
 
+    internal static NetworkStream CreateProbeNetworkStream(Socket socket)
+    {
+        ArgumentNullException.ThrowIfNull(socket);
+        return new NetworkStream(socket, ownsSocket: false);
+    }
+
     private static ProbeHttpClient CreateProbeClient(
         ProbeSourcePortLease lease,
         ProbeMeasurementState metrics,
@@ -581,7 +587,7 @@ throw 'Параметр TCP timestamps недоступен.'
                     metrics.AddTcp(connectWatch.Elapsed.TotalMilliseconds);
                     // The lease owns the socket. Disposing this stream must not release
                     // the source port while the test winws2 raw filter is still active.
-                    return new NetworkStream(socket, ownsSocket: false);
+                    return CreateProbeNetworkStream(socket);
                 }
                 catch (Exception exception) when (
                     exception is SocketException or IOException or OperationCanceledException)
