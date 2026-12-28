@@ -265,8 +265,19 @@ public static class Zapret2EngineLocator
             return false;
 
         var manifestPath = Path.Combine(root, "fluxroute-zapret2-bundle.json");
-        if (File.Exists(manifestPath) && !IsPinnedInstall(root))
-            return false;
+        var userInstallDirectory = GetInstallDirectory();
+        var isFluxRouteManagedInstall = string.Equals(
+            root,
+            Path.GetFullPath(userInstallDirectory),
+            StringComparison.OrdinalIgnoreCase);
+
+        // The per-user directory is exclusively owned by this installer. Removing its
+        // manifest must not downgrade it to an unverified manual bundle.
+        if (isFluxRouteManagedInstall || File.Exists(manifestPath))
+        {
+            if (!IsPinnedInstall(root))
+                return false;
+        }
 
         var luaDirectory = Path.Combine(root, "lua");
         if (!File.Exists(Path.Combine(luaDirectory, "zapret-lib.lua"))
