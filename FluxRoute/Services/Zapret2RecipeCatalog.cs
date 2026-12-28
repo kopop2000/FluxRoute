@@ -72,8 +72,10 @@ public sealed class Zapret2RecipeCatalog
         if (!root.TryGetProperty("CatalogueInfo", out var catalogueInfo)
             || catalogueInfo.ValueKind != JsonValueKind.Object
             || !catalogueInfo.TryGetProperty("Schema", out var schema)
+            || schema.ValueKind != JsonValueKind.String
             || !string.Equals(schema.GetString(), "igareck.tls.catalogue.v1", StringComparison.Ordinal)
             || !catalogueInfo.TryGetProperty("Version", out var version)
+            || version.ValueKind != JsonValueKind.String
             || !string.Equals(version.GetString(), ExpectedCatalogueVersion, StringComparison.Ordinal)
             || !root.TryGetProperty("FamilyRows", out var familyRows)
             || familyRows.ValueKind != JsonValueKind.Array
@@ -101,6 +103,7 @@ public sealed class Zapret2RecipeCatalog
                 || !familyNumberElement.TryGetInt32(out var familyNumber)
                 || familyNumber <= 0
                 || !family.TryGetProperty("Name", out var familyName)
+                || familyName.ValueKind != JsonValueKind.String
                 || string.IsNullOrWhiteSpace(familyName.GetString())
                 || !familyNumbers.Add(familyNumber))
             {
