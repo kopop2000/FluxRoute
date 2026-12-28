@@ -58,6 +58,22 @@ public sealed class Zapret2ProcessHostTests
     }
 
     [Fact]
+    public void Snapshot_DoesNotConfirmProfile_WhenMultipleWinws2ProcessesExist()
+    {
+        var snapshot = new Zapret2ProcessSnapshot(
+            IsRunning: true,
+            ProcessIds: [1234, 5678],
+            Detail: "Найдено два процесса winws2.")
+        {
+            OwnedProcessIds = [1234],
+            ProfileConfirmedProcessIds = [1234]
+        };
+
+        Assert.True(snapshot.IsOwnedRunning);
+        Assert.False(snapshot.IsProfileConfirmed);
+    }
+
+    [Fact]
     public void Snapshot_AdoptsExistingProcess_WhenExactFluxRouteEnginePathMatches()
     {
         using var sandbox = new TemporaryDirectory();
