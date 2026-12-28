@@ -77,7 +77,7 @@ public static class Zapret2EngineLocator
     {
         foreach (var directory in GetSearchDirectories(applicationBaseDirectory, localAppDataRoot))
         {
-            if (IsCompatibleEngineDirectory(directory))
+            if (IsCompatibleEngineDirectory(directory, localAppDataRoot))
                 return directory;
         }
 
@@ -254,7 +254,9 @@ public static class Zapret2EngineLocator
         return candidates.FirstOrDefault(File.Exists);
     }
 
-    public static bool IsCompatibleEngineDirectory(string engineDirectory)
+    public static bool IsCompatibleEngineDirectory(
+        string engineDirectory,
+        string? localAppDataRoot = null)
     {
         if (string.IsNullOrWhiteSpace(engineDirectory) || !Directory.Exists(engineDirectory))
             return false;
@@ -265,7 +267,7 @@ public static class Zapret2EngineLocator
             return false;
 
         var manifestPath = Path.Combine(root, "fluxroute-zapret2-bundle.json");
-        var userInstallDirectory = GetInstallDirectory();
+        var userInstallDirectory = GetInstallDirectory(localAppDataRoot);
         var isFluxRouteManagedInstall = string.Equals(
             root,
             Path.GetFullPath(userInstallDirectory),
