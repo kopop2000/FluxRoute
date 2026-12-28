@@ -6,7 +6,13 @@ public sealed record Zapret2ProcessSnapshot(
     bool IsRunning,
     IReadOnlyList<int> ProcessIds,
     string Detail,
-    bool IsKnown = true);
+    bool IsKnown = true)
+{
+    /// <summary>PID, запущенные и удерживаемые handle текущим экземпляром FluxRoute.</summary>
+    public IReadOnlyList<int> OwnedProcessIds { get; init; } = Array.Empty<int>();
+
+    public bool IsOwnedRunning => OwnedProcessIds.Count > 0;
+}
 
 public interface IZapret2ProcessHost
 {
