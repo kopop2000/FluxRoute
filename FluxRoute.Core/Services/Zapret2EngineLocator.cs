@@ -143,16 +143,9 @@ public static class Zapret2EngineLocator
                     return false;
                 }
 
-                using var stream = new FileStream(
-                    filePath,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.Read,
-                    bufferSize: 64 * 1024,
-                    options: FileOptions.SequentialScan);
-                var actualHash = SHA256.HashData(stream);
+                var actualHashes = ComputeFileHashes(filePath);
                 if (!CryptographicOperations.FixedTimeEquals(
-                    actualHash,
+                    actualHashes.Sha256,
                     Convert.FromHexString(expectedHash!)))
                 {
                     return false;
@@ -160,10 +153,13 @@ public static class Zapret2EngineLocator
 
                 // Re-check the file against the immutable upstream Git object ID, not only
                 // the writable local manifest, to detect replacement of both file and manifest.
-                var expectedGitSha1 = PinnedRuntimeFileGitSha1[relativePath];
-                var actualGitSha1 = ComputeGitBlobSha1(filePath);
-                if (!string.Equals(actualGitSha1, expectedGitSha1, StringComparison.Ordinal))
+                if (!string.Equals(
+                    actualHashes.GitBlobSha1,
+                    PinnedRuntimeFileGitSha1[relativePath],
+                    StringComparison.Ordinal))
+                {
                     return false;
+                }
             }
 
             return true;
@@ -179,12 +175,12 @@ public static class Zapret2EngineLocator
         }
     }
 
-    private static string ComputeGitBlobSha1(string path)
+    private static (byte[] Sha256, string GitBlobSha1) ComputeFileHashes(string path)
     {
         var length = new FileInfo(path).Length;
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
-        var header = Encoding.ASCII.GetBytes($"blob {length}\0");
-        hash.AppendData(header);
+        using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var gitSha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        gitSha1.AppendData(Encoding.ASCII.GetBytes($"blob {length}\\0"));
 
         using var stream = new FileStream(
             path,
@@ -196,9 +192,14 @@ public static class Zapret2EngineLocator
         var buffer = new byte[64 * 1024];
         int bytesRead;
         while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
-            hash.AppendData(buffer, 0, bytesRead);
+        {
+            sha256.AppendData(buffer, 0, bytesRead);
+            gitSha1.AppendData(buffer, 0, bytesRead);
+        }
 
-        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+        return (
+            sha256.GetHashAndReset(),
+            Convert.ToHexString(gitSha1.GetHashAndReset()).ToLowerInvariant());
     }
 
     private static bool HasString(JsonElement element, string propertyName, string expected) =>
