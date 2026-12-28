@@ -411,15 +411,17 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 
     private static IReadOnlyList<string> GetKnownEngineExecutables()
     {
-        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var directory in Zapret2EngineLocator.GetSearchDirectories())
-        {
-            var executable = Zapret2EngineLocator.FindExecutablePath(directory);
-            if (!string.IsNullOrWhiteSpace(executable))
-                result.Add(Path.GetFullPath(executable));
-        }
+        // Only recover orphaned processes from the engine directory that the shared locator
+        // has accepted as compatible (including the pinned manifest/hash checks for the
+        // FluxRoute-managed per-user runtime). A merely existing winws2.exe is not trusted.
+        var engineDirectory = Zapret2EngineLocator.FindEngineDirectory();
+        if (engineDirectory is null)
+            return Array.Empty<string>();
 
-        return result.ToArray();
+        var executable = Zapret2EngineLocator.FindExecutablePath(engineDirectory);
+        return string.IsNullOrWhiteSpace(executable)
+            ? Array.Empty<string>()
+            : [Path.GetFullPath(executable)];
     }
 
     private OwnedProcessIdentity? GetLiveOwnedIdentity(int processId)
