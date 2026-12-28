@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using FluxRoute.Core.Models;
 
@@ -8,10 +9,36 @@ namespace FluxRoute.Services;
 /// </summary>
 public sealed class Zapret2RecipeCatalog
 {
+    private const string ExpectedCatalogueVersion = "20261023_public_v1";
+    private const string ExpectedCatalogueSha256 =
+        "6790030c69ab74255003e4c7e5a331edb3bb6d5dfac4efaf3bfb004dc358d029";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
+
+    private readonly byte[] _expectedSha256;
+
+    public Zapret2RecipeCatalog()
+        : this(ExpectedCatalogueSha256)
+    {
+    }
+
+    internal Zapret2RecipeCatalog(string expectedSha256)
+    {
+        if (string.IsNullOrWhiteSpace(expectedSha256) || expectedSha256.Length != 64)
+            throw new ArgumentException("Ожидаемый SHA-256 каталога должен содержать 64 шестнадцатеричных символа.", nameof(expectedSha256));
+
+        try
+        {
+            _expectedSha256 = Convert.FromHexString(expectedSha256);
+        }
+        catch (FormatException exception)
+        {
+            throw new ArgumentException("Ожидаемый SHA-256 каталога имеет неверный формат.", nameof(expectedSha256), exception);
+        }
+    }
 
     public async Task<IReadOnlyList<Zapret2AdaptiveRecipe>> LoadAsync(
         string cataloguePath,
@@ -28,15 +55,57 @@ public sealed class Zapret2RecipeCatalog
             64 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
 
+        var actualSha256 = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        if (!CryptographicOperations.FixedTimeEquals(actualSha256, _expectedSha256))
+        {
+            throw new InvalidDataException(
+                $"SHA-256 каталога Zapret2 не совпадает с закреплённой версией {ExpectedCatalogueVersion}. Файл мог быть повреждён или изменён.");
+        }
+
+        stream.Position = 0;
         using var document = await JsonDocument.ParseAsync(
             stream,
             new JsonDocumentOptions { MaxDepth = 32 },
             cancellationToken).ConfigureAwait(false);
 
-        if (!document.RootElement.TryGetProperty("ProfileRows", out var rows)
+        var root = document.RootElement;
+        if (!root.TryGetProperty("CatalogueInfo", out var catalogueInfo)
+            || catalogueInfo.ValueKind != JsonValueKind.Object
+            || !catalogueInfo.TryGetProperty("Schema", out var schema)
+            || !string.Equals(schema.GetString(), "igareck.tls.catalogue.v1", StringComparison.Ordinal)
+            || !catalogueInfo.TryGetProperty("Version", out var version)
+            || !string.Equals(version.GetString(), ExpectedCatalogueVersion, StringComparison.Ordinal)
+            || !root.TryGetProperty("FamilyRows", out var familyRows)
+            || familyRows.ValueKind != JsonValueKind.Array
+            || !root.TryGetProperty("ProfileRows", out var rows)
             || rows.ValueKind != JsonValueKind.Array)
         {
-            throw new InvalidDataException("Каталог Zapret2 не содержит массива ProfileRows.");
+            throw new InvalidDataException("Каталог Zapret2 имеет неизвестную схему или версию.");
+        }
+
+        if (!catalogueInfo.TryGetProperty("ProfileCount", out var declaredProfileCount)
+            || !declaredProfileCount.TryGetInt32(out var profileCount)
+            || profileCount != rows.GetArrayLength()
+            || !catalogueInfo.TryGetProperty("FamilyCount", out var declaredFamilyCount)
+            || !declaredFamilyCount.TryGetInt32(out var familyCount)
+            || familyCount != familyRows.GetArrayLength())
+        {
+            throw new InvalidDataException("Размер каталога Zapret2 не совпадает с CatalogueInfo.");
+        }
+
+        var familyNumbers = new HashSet<int>();
+        foreach (var family in familyRows.EnumerateArray())
+        {
+            if (family.ValueKind != JsonValueKind.Object
+                || !family.TryGetProperty("Number", out var familyNumberElement)
+                || !familyNumberElement.TryGetInt32(out var familyNumber)
+                || familyNumber <= 0
+                || !family.TryGetProperty("Name", out var familyName)
+                || string.IsNullOrWhiteSpace(familyName.GetString())
+                || !familyNumbers.Add(familyNumber))
+            {
+                throw new InvalidDataException("В каталоге Zapret2 найдена некорректная или повторяющаяся группа.");
+            }
         }
 
         var recipes = JsonSerializer.Deserialize<List<CatalogueRow>>(
@@ -47,17 +116,21 @@ public sealed class Zapret2RecipeCatalog
             throw new InvalidDataException("Каталог Zapret2 пуст.");
 
         var valid = new List<Zapret2AdaptiveRecipe>(recipes.Count);
-        foreach (var row in recipes)
+        for (var index = 0; index < recipes.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var row = recipes[index];
 
-            if (row.Number <= 0
+            if (row.Number != index + 1
+                || !familyNumbers.Contains(row.Family)
                 || string.IsNullOrWhiteSpace(row.Name)
+                || !IsSha256(row.RecipeSha256)
                 || row.Args is null
                 || row.Args.Count == 0
                 || row.Args.Any(argument => string.IsNullOrWhiteSpace(argument)))
             {
-                continue;
+                throw new InvalidDataException(
+                    $"Рецепт #{index + 1} имеет неверный номер, группу, SHA-256 или набор Lua-аргументов.");
             }
 
             var requiresActualTlsGuard = row.Args.Any(argument =>
@@ -89,6 +162,12 @@ public sealed class Zapret2RecipeCatalog
             .OrderBy(recipe => recipe.Number)
             .ToArray();
     }
+
+    private static bool IsSha256(string? value) =>
+        value is { Length: 64 }
+        && value.All(character =>
+            character is >= '0' and <= '9'
+            or >= 'a' and <= 'f');
 
     private sealed class CatalogueRow
     {
