@@ -360,6 +360,7 @@ throw 'Параметр TCP timestamps недоступен.'
                 videoIds = ["M7lc1UVf-VE", "aqz-KE-bpKQ"];
 
             string? lastVideoFailure = null;
+            var lastVideoFailureStage = "YouTubePlayerApi";
             foreach (var videoId in videoIds.Take(4))
             {
                 timeoutCts.Token.ThrowIfCancellationRequested();
@@ -374,6 +375,7 @@ throw 'Параметр TCP timestamps недоступен.'
 
                 if (!player.Success || player.Url is null)
                 {
+                    lastVideoFailureStage = "YouTubePlayerApi";
                     lastVideoFailure = player.FailureReason;
                     continue;
                 }
@@ -387,6 +389,7 @@ throw 'Параметр TCP timestamps недоступен.'
 
                 if (!segment.Success)
                 {
+                    lastVideoFailureStage = "GooglevideoSegment";
                     lastVideoFailure = segment.FailureReason;
                     continue;
                 }
@@ -404,7 +407,7 @@ throw 'Параметр TCP timestamps недоступен.'
 
             return metrics.Build() with
             {
-                FailureStage = "YouTubeVideoSegment",
+                FailureStage = lastVideoFailureStage,
                 FailureReason = lastVideoFailure
                     ?? "Страница YouTube открылась, но не удалось получить доступный видеосегмент."
             };
