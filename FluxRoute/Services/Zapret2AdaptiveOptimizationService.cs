@@ -1132,8 +1132,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             FinalistRepetitions = Math.Clamp(options.FinalistRepetitions, 3, 5),
             MaximumParameterMutationsPerFinalist = Math.Clamp(options.MaximumParameterMutationsPerFinalist, 0, 20),
             SourcePortCount = Math.Clamp(options.SourcePortCount, 8, 64),
-            RequestTimeout = TimeSpan.FromSeconds(Math.Clamp(options.RequestTimeout.TotalSeconds, 5, 60)),
-            RequireVideoSegment = true
+            RequestTimeout = TimeSpan.FromSeconds(Math.Clamp(options.RequestTimeout.TotalSeconds, 5, 60))
         };
     }
 
