@@ -75,26 +75,6 @@ public sealed class AppUpdateCopyPolicyTests : IDisposable
     }
 
     [Fact]
-    public void BuildZapret2EngineInstallIfMissingCommand_CopiesOnlyWhenWinws2IsMissing()
-    {
-        var command = AppUpdateCopyPolicy.BuildZapret2EngineInstallIfMissingCommand(
-            @"C:\Source%Build", @"C:\Target&Install");
-
-        Assert.Contains(@"if not exist ""C:\Target&Install\engine2\winws2.exe""", command, StringComparison.Ordinal);
-        Assert.Contains(@"robocopy ""C:\Source%%Build\engine2"" ""C:\Target&Install\engine2""", command, StringComparison.Ordinal);
-        Assert.Contains("if errorlevel 8 goto update_abort_zapret2_engine", command, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void BuildZapret2EngineSourceExistsCommand_RequiresBundledWinws2()
-    {
-        var command = AppUpdateCopyPolicy.BuildZapret2EngineSourceExistsCommand(@"C:\Source%Build");
-
-        Assert.Contains(@"C:\Source%%Build\engine2\winws2.exe", command, StringComparison.Ordinal);
-        Assert.Contains("goto update_abort_zapret2_engine", command, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void BuildTouchSourceCommand_EscapesPercentForBatch()
     {
         var command = AppUpdateCopyPolicy.BuildTouchSourceCommand(@"C:\Apps\%TEMP%\FluxRoute");
@@ -448,10 +428,14 @@ public sealed class InstallerPackageContractTests
     public void PortableUpdater_AndInstaller_UseTheSamePreservedDirectories()
     {
         var iss = ReadIss();
-        foreach (var directory in AppUpdateCopyPolicy.PreservedDirectories)
+        // Flowseal/Zapret1 and mods are first-install installer payloads. Zapret2 is installed
+        // separately into %LocalAppData% and must not be copied from an app release archive.
+        foreach (var directory in AppUpdateCopyPolicy.PreservedDirectories
+                     .Where(directory => !directory.Equals("engine2", StringComparison.OrdinalIgnoreCase)))
         {
             Assert.Contains($"..\\publish\\{directory}\\*", iss, StringComparison.OrdinalIgnoreCase);
         }
+        Assert.DoesNotContain("..\\publish\\engine2\\*", iss, StringComparison.OrdinalIgnoreCase);
 
         var robocopy = AppUpdateCopyPolicy.BuildRobocopyCommand(@"C:\src", @"C:\dst");
         foreach (var directory in AppUpdateCopyPolicy.PreservedDirectories)
@@ -496,10 +480,9 @@ public sealed class InstallerPackageContractTests
         var iss = ReadIss();
 
         Assert.Contains("EngineDirectoryProbed", iss, StringComparison.Ordinal);
-        Assert.Contains("Zapret2EngineDirectoryProbed", iss, StringComparison.Ordinal);
+        Assert.Contains("EngineDirectoryProbed", iss, StringComparison.Ordinal);
         Assert.Contains("ModsDirectoryProbed", iss, StringComparison.Ordinal);
         Assert.Contains("if not EngineDirectoryProbed then", iss, StringComparison.Ordinal);
-        Assert.Contains("if not Zapret2EngineDirectoryProbed then", iss, StringComparison.Ordinal);
         Assert.Contains("if not ModsDirectoryProbed then", iss, StringComparison.Ordinal);
     }
 
