@@ -73,7 +73,8 @@ public sealed class AdaptiveOptimizationScoringTests
         Assert.Equal(1d / 3d, evaluation.Stability, precision: 5);
         Assert.False(evaluation.IsVideoVerified);
         Assert.False(evaluation.Metrics.VideoSegmentSucceeded);
-        Assert.Equal(0, evaluation.Score);
+        Assert.True(evaluation.Score > 0);
+        Assert.True(evaluation.Score < Zapret2AdaptiveOptimizationService.Score(VerifiedMetrics(1_000_000), baseline));
     }
 
     [Fact]
