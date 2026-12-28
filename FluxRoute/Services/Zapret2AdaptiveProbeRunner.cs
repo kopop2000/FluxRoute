@@ -1096,56 +1096,22 @@ throw 'Параметр TCP timestamps недоступен.'
 
     private static EngineBundle FindBundle()
     {
-        var baseDirectory = AppContext.BaseDirectory;
-        // Do not fall back to engine/ directly: that directory belongs to Flowseal/Zapret1
-        // in existing installs and may contain a stale or mismatched winws2 bundle.
-        var roots = new[]
+        var root = Zapret2EngineLocator.FindEngineDirectory();
+        if (root is null)
         {
-            Path.Combine(baseDirectory, "engine2"),
-            Path.Combine(baseDirectory, "engine", "zapret2")
-        };
-
-        foreach (var root in roots)
-        {
-            var executableCandidates = new[]
-            {
-                Path.Combine(root, "bin", "winws2.exe"),
-                Path.Combine(root, "winws2.exe")
-            };
-
-            var executable = executableCandidates.FirstOrDefault(File.Exists);
-            if (executable is null)
-                continue;
-
-            var luaDirectory = Path.Combine(root, "lua");
-            if (!File.Exists(Path.Combine(luaDirectory, "zapret-lib.lua"))
-                || !File.Exists(Path.Combine(luaDirectory, "zapret-antidpi.lua")))
-            {
-                continue;
-            }
-
-            var binaryDirectory = Path.GetDirectoryName(executable)!;
-            var dependencyDirectories = new[] { binaryDirectory, root };
-            var windivertDll = dependencyDirectories.Any(directory =>
-                File.Exists(Path.Combine(directory, "WinDivert.dll"))
-                || File.Exists(Path.Combine(directory, "WinDivert64.dll")));
-            var windivertDriver = dependencyDirectories.Any(directory =>
-                File.Exists(Path.Combine(directory, "WinDivert64.sys"))
-                || File.Exists(Path.Combine(directory, "WinDivert.sys")));
-
-            if (!windivertDll || !windivertDriver)
-                throw new FileNotFoundException(
-                    $"В комплекте Zapret2 не найдены файлы WinDivert (DLL/SYS) рядом с {executable}.");
-
-            return new EngineBundle(
-                root,
-                executable,
-                Path.GetDirectoryName(executable)!,
-                luaDirectory);
+            throw new FileNotFoundException(
+                "Не найден совместимый Windows-комплект Zapret2. Установите официальный комплект кнопкой «Установить Zapret2» в YouTube Adaptive Lab. Legacy-папка engine/ (Zapret1) намеренно не используется.");
         }
 
-        throw new FileNotFoundException(
-            "Не найден совместимый комплект Zapret2. Ожидается отдельный совместимый комплект winws2.exe, lua/zapret-lib.lua, lua/zapret-antidpi.lua и WinDivert DLL/SYS в engine2 или engine/zapret2.");
+        var executable = Zapret2EngineLocator.FindExecutablePath(root)
+            ?? throw new FileNotFoundException($"В каталоге Zapret2 не найден winws2.exe: {root}");
+        var luaDirectory = Path.Combine(root, "lua");
+
+        return new EngineBundle(
+            root,
+            executable,
+            Path.GetDirectoryName(executable)!,
+            luaDirectory);
     }
 
     private static string LimitText(string? value, int maximumLength)
