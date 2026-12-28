@@ -75,12 +75,7 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         var result = await _processHost.StartAsync(request, ct).ConfigureAwait(false);
         if (!result.Success)
         {
-            _current = _current with
-            {
-                Status = ProtectionStatus.Error,
-                DiagnosticMessage = result.Message,
-                CheckedAt = DateTimeOffset.Now
-            };
+            PublishFailureSnapshot(result.Message);
         }
 
         return result;
@@ -102,12 +97,7 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         }
         else
         {
-            _current = _current with
-            {
-                Status = ProtectionStatus.Error,
-                DiagnosticMessage = result.Message,
-                CheckedAt = DateTimeOffset.Now
-            };
+            PublishFailureSnapshot(result.Message);
         }
 
         return result;
@@ -180,14 +170,42 @@ public sealed class Zapret2StatusService : IZapret2StatusService
 
     private Zapret2OperationResult FailRepair(string message)
     {
+        PublishFailureSnapshot(message);
+        return new Zapret2OperationResult(false, message);
+    }
+
+    private void PublishFailureSnapshot(string message)
+    {
+        Zapret2ProcessSnapshot snapshot;
+        try
+        {
+            snapshot = _processHost.Snapshot()
+                ?? new Zapret2ProcessSnapshot(
+                    false,
+                    Array.Empty<int>(),
+                    "Не удалось получить снимок процессов winws2.",
+                    IsKnown: false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception,
+                "Не удалось обновить состояние winws2 после неудачной операции.");
+            snapshot = new Zapret2ProcessSnapshot(
+                false,
+                Array.Empty<int>(),
+                "Не удалось безопасно проверить процессы winws2.",
+                IsKnown: false);
+        }
+
         _current = _current with
         {
             Status = ProtectionStatus.Error,
+            Winws2Running = snapshot.IsRunning,
+            Winws2StateKnown = snapshot.IsKnown,
+            StrategyActive = snapshot.IsProfileConfirmed,
             DiagnosticMessage = message,
             CheckedAt = DateTimeOffset.Now
         };
-
-        return new Zapret2OperationResult(false, message);
     }
 
     private static IReadOnlyList<Zapret2ComponentCheck> CreateChecks(Zapret2HealthInput input)
