@@ -34,10 +34,10 @@ public static class UpdateSignaturePolicy
     public const string SignatureFileName = "SHA256SUMS.txt.asc";
 
     /// <summary>Имя публичного ключа, поставляемого с приложением.</summary>
-    public const string PublicKeyFileName = "GPG-by-klondike0x.asc";
+    public const string PublicKeyFileName = "GPG-by-kopop2000.asc";
 
     private const string ReleasesUrlTemplate =
-        "https://github.com/klondike0x/FluxRoute/releases/download/{0}/" + SignatureFileName;
+        "https://github.com/kopop2000/FluxRoute/releases/download/{0}/" + SignatureFileName;
 
     /// <summary>Адрес подписи манифеста для тега релиза.</summary>
     public static string BuildSignatureUrl(string tagName)
