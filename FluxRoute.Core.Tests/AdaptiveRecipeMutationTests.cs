@@ -35,26 +35,41 @@ public sealed class AdaptiveRecipeMutationTests
     }
 
     [Fact]
-    public void GenerateMutations_OnlyChangesSequenceOverlapForSupportedHandlers()
+    public void GenerateMutations_ChangesNumericSequenceOverlapOnlyForNumericHandlers()
     {
         var recipe = new Zapret2AdaptiveRecipe
         {
             Number = 3,
-            Name = "multi action",
+            Name = "mixed numeric and marker seqovl",
             Arguments =
             [
                 "--lua-desync=fake:blob=fake_default_tls:seqovl=128",
-                "--lua-desync=multidisorder:pos=2,midsld:seqovl=1"
+                "--lua-desync=multisplit:pos=1,midsld:seqovl=128",
+                "--lua-desync=fakedsplit:pos=host:seqovl=256",
+                "--lua-desync=tcpseg:pos=host,endhost:seqovl=512",
+                "--lua-desync=multidisorder:pos=2,midsld:seqovl=midsld",
+                "--lua-desync=fakeddisorder:pos=2:seqovl=host"
             ]
         };
 
-        var mutations = Zapret2RecipeMutationGenerator.Generate(recipe, 20).ToList();
+        var mutations = Zapret2RecipeMutationGenerator.Generate(recipe, 32).ToList();
 
         Assert.DoesNotContain(mutations, mutation =>
             mutation.Arguments[0].Contains(":seqovl=", StringComparison.Ordinal));
+        Assert.DoesNotContain(mutations, mutation =>
+            mutation.Arguments[4].Contains(":seqovl=", StringComparison.Ordinal));
+        Assert.DoesNotContain(mutations, mutation =>
+            mutation.Arguments[5].Contains(":seqovl=", StringComparison.Ordinal));
+
         Assert.Contains(mutations, mutation =>
-            mutation.Arguments[1].Contains(":seqovl=128", StringComparison.Ordinal)
-            && mutation.MutationDescription?.StartsWith("multidisorder.seqovl=128", StringComparison.Ordinal) == true);
+            mutation.Arguments[1].Contains(":seqovl=256", StringComparison.Ordinal)
+            && mutation.MutationDescription?.StartsWith("multisplit.seqovl=256", StringComparison.Ordinal) == true);
+        Assert.Contains(mutations, mutation =>
+            mutation.Arguments[2].Contains(":seqovl=128", StringComparison.Ordinal)
+            && mutation.MutationDescription?.StartsWith("fakedsplit.seqovl=128", StringComparison.Ordinal) == true);
+        Assert.Contains(mutations, mutation =>
+            mutation.Arguments[3].Contains(":seqovl=128", StringComparison.Ordinal)
+            && mutation.MutationDescription?.StartsWith("tcpseg.seqovl=128", StringComparison.Ordinal) == true);
     }
 
     [Fact]
