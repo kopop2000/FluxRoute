@@ -39,6 +39,7 @@ public sealed class Zapret2EngineInstaller : IDisposable
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<Zapret2EngineInstaller> _logger;
     private readonly SemaphoreSlim _installGate = new(1, 1);
+    private volatile bool _disposed;
 
     public Zapret2EngineInstaller(
         IHttpClientFactory httpClientFactory,
@@ -56,9 +57,13 @@ public sealed class Zapret2EngineInstaller : IDisposable
         IProgress<Zapret2EngineInstallProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         await _installGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(Zapret2EngineInstaller));
+
             if (!OperatingSystem.IsWindows())
                 throw new PlatformNotSupportedException("Официальный Windows-комплект Zapret2 можно установить только в Windows.");
 
@@ -431,7 +436,17 @@ public sealed class Zapret2EngineInstaller : IDisposable
 
     public void Dispose()
     {
-        _installGate.Dispose();
+        // Wait for an in-flight download/extraction before marking the installer disposed.
+        // Keep the semaphore alive so callers already queued can acquire it and fail cleanly.
+        _installGate.Wait();
+        try
+        {
+            _disposed = true;
+        }
+        finally
+        {
+            _installGate.Release();
+        }
     }
 
     private static void TryDeleteFile(string path)
