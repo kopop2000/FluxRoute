@@ -47,6 +47,36 @@ public sealed class AdaptiveOptimizationScoringTests
     }
 
     [Fact]
+    public void AggregateEvaluation_DoesNotMarkOneOfThreeTrialsAsVerified()
+    {
+        var recipe = new Zapret2AdaptiveRecipe
+        {
+            Number = 8,
+            Name = "unstable recipe",
+            Arguments = ["--lua-desync=multisplit:pos=1,midsld"]
+        };
+        var baseline = VerifiedMetrics(1_000_000);
+        var trials = new[]
+        {
+            VerifiedMetrics(1_000_000),
+            VerifiedMetrics(1_000_000) with { VideoSegmentSucceeded = false },
+            VerifiedMetrics(1_000_000) with { YoutubePageSucceeded = false }
+        };
+
+        var evaluation = Zapret2AdaptiveOptimizationService.AggregateEvaluation(
+            recipe,
+            trials,
+            baseline);
+
+        Assert.Equal(3, evaluation.Repetitions);
+        Assert.Equal(1, evaluation.SuccessfulRepetitions);
+        Assert.Equal(1d / 3d, evaluation.Stability, precision: 5);
+        Assert.False(evaluation.IsVideoVerified);
+        Assert.False(evaluation.Metrics.VideoSegmentSucceeded);
+        Assert.Equal(0, evaluation.Score);
+    }
+
+    [Fact]
     public void AggregateEvaluation_StabilityCountsOnlyCompleteVideoTrials()
     {
         var recipe = new Zapret2AdaptiveRecipe
