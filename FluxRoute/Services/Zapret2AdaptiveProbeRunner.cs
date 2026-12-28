@@ -652,9 +652,8 @@ throw 'Параметр TCP timestamps недоступен.'
             .Select(handler => $"assert(type(_G['{handler}'])=='function','missing Lua handler {handler}')")
             .ToList();
 
-        if (recipe.StockTlsPattern)
-            assertions.Add("assert(type(_G['fake_default_tls'])=='string','missing TLS pattern')");
-
+        // Stock TLS blobs such as fake_default_tls are registered by the native C engine,
+        // not exposed as Lua globals. Do not query _G for them; the real probe validates use.
         return assertions;
     }
 
