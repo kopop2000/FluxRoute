@@ -88,6 +88,9 @@ public sealed class AdaptiveOptimizationJournal : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(AdaptiveOptimizationJournal));
+
             await _textWriter.WriteLineAsync(line.AsMemory(), cancellationToken).ConfigureAwait(false);
             await _jsonWriter.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
             await _textWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -107,6 +110,9 @@ public sealed class AdaptiveOptimizationJournal : IAsyncDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (_disposed)
+                return;
+
             _disposed = true;
             await _textWriter.FlushAsync().ConfigureAwait(false);
             await _jsonWriter.FlushAsync().ConfigureAwait(false);
@@ -115,8 +121,9 @@ public sealed class AdaptiveOptimizationJournal : IAsyncDisposable
         }
         finally
         {
+            // Keep the semaphore alive for writers that passed the initial disposed check
+            // and were already waiting when disposal acquired the gate.
             _gate.Release();
-            _gate.Dispose();
         }
     }
 
