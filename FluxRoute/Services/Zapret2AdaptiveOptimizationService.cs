@@ -1034,15 +1034,13 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             {
                 var latestJson = File.ReadAllText(latestPath);
                 var latest = JsonSerializer.Deserialize<AdaptiveOptimizationRunResult>(latestJson, JsonOptions);
-                return latest is not null && Directory.Exists(latest.ResultDirectory)
-                    ? latest
-                    : null;
+                if (latest is not null && Directory.Exists(latest.ResultDirectory))
+                    return latest;
             }
             catch (Exception exception) when (
                 exception is IOException or UnauthorizedAccessException or JsonException)
             {
-                _logger.LogWarning(exception, "Не удалось восстановить последний результат из {Path}.", latestPath);
-                return null;
+                _logger.LogWarning(exception, "Не удалось восстановить последний результат из {Path}; будет выполнен поиск по архиву успешных запусков.", latestPath);
             }
         }
 
@@ -1200,10 +1198,12 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
 
         var baselineRate = baseline.VideoSegmentBytesPerSecond is > 0
             ? baseline.VideoSegmentBytesPerSecond.Value
-            : 5 * 1024 * 1024d;
+            : GetTargetVideoRate(metrics.SelectedVideoHeight);
         var candidateRate = metrics.VideoSegmentBytesPerSecond.GetValueOrDefault();
-        var relativeRate = candidateRate / Math.Max(1, baselineRate);
-        var throughputScore = 35 * Math.Clamp(relativeRate / 1.5, 0, 1);
+        var targetRate = baseline.VideoSegmentBytesPerSecond is > 0
+            ? baselineRate * 1.5
+            : baselineRate;
+        var throughputScore = 35 * Math.Clamp(candidateRate / Math.Max(1, targetRate), 0, 1);
 
         var responseHeaders = metrics.YoutubeResponseHeadersMilliseconds.GetValueOrDefault(5000);
         var responseHeadersScore = 10 * Math.Clamp(1 - responseHeaders / 5000, 0, 1);
@@ -1223,6 +1223,16 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             10 + 5 + 25 + throughputScore + responseHeadersScore + dnsScore + tcpScore + qualityScore,
             2);
     }
+
+    private static double GetTargetVideoRate(int? height) => height switch
+    {
+        <= 360 => 256 * 1024d,
+        <= 480 => 512 * 1024d,
+        <= 720 => 1024 * 1024d,
+        <= 1080 => 2 * 1024 * 1024d,
+        <= 1440 => 4 * 1024 * 1024d,
+        _ => 6 * 1024 * 1024d
+    };
 
     private async Task WriteCandidateLogAsync(
         AdaptiveOptimizationJournal journal,
