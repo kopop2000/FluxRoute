@@ -101,9 +101,22 @@ if ($null -eq $address) {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
 
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
-        await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            await StopAuxiliaryProcessAsync(process, "определения физического интерфейса").ConfigureAwait(false);
+            await DrainProcessOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
+
+            if (cancellationToken.IsCancellationRequested)
+                throw;
+
+            throw new TimeoutException("Определение физического интерфейса через PowerShell превысило 15 секунд.");
+        }
 
         var stdout = await stdoutTask.ConfigureAwait(false);
         var stderr = await stderrTask.ConfigureAwait(false);
@@ -160,9 +173,23 @@ throw 'Параметр TCP timestamps недоступен.'
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                await StopAuxiliaryProcessAsync(process, "проверки TCP timestamps").ConfigureAwait(false);
+                await DrainProcessOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
+
+                if (cancellationToken.IsCancellationRequested)
+                    throw;
+
+                throw new TimeoutException("Проверка TCP timestamps через PowerShell превысила 10 секунд.");
+            }
+
             var stdout = await stdoutTask.ConfigureAwait(false);
             var stderr = await stderrTask.ConfigureAwait(false);
             if (process.ExitCode != 0)
@@ -1126,6 +1153,49 @@ throw 'Параметр TCP timestamps недоступен.'
         return normalized.Length <= maximumLength
             ? normalized
             : normalized[..maximumLength] + "…";
+    }
+
+    private static async Task StopAuxiliaryProcessAsync(Process process, string operation)
+    {
+        if (!process.HasExited)
+            TryKill(process);
+
+        try
+        {
+            await process.WaitForExitAsync()
+                .WaitAsync(TimeSpan.FromSeconds(3))
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (
+            exception is TimeoutException
+                or InvalidOperationException
+                or ArgumentException
+                or System.ComponentModel.Win32Exception)
+        {
+            if (!process.HasExited)
+            {
+                throw new InvalidOperationException(
+                    $"Не удалось завершить вспомогательный процесс PowerShell после {operation}. Следующая сетевая проба запрещена.",
+                    exception);
+            }
+        }
+    }
+
+    private static async Task DrainProcessOutputAsync(params Task<string>[] outputTasks)
+    {
+        try
+        {
+            await Task.WhenAll(outputTasks)
+                .WaitAsync(TimeSpan.FromSeconds(3))
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (
+            exception is TimeoutException
+                or IOException
+                or ObjectDisposedException)
+        {
+            // Основная причина (отмена/тайм-аут) уже записана вызывающим кодом.
+        }
     }
 
     private static void TryKill(Process process)
