@@ -1581,28 +1581,45 @@ public partial class MainViewModel
     private List<Process> CollectOwnedProtectionProcesses()
     {
         var processes = new List<Process>();
+        var collectedProcessIds = new HashSet<int>();
 
         foreach (var pid in new HashSet<uint>(_trackedPids))
         {
+            Process? process = null;
             try
             {
-                var process = Process.GetProcessById((int)pid);
-                if (!IsOwnedProtectionProcess(process))
+                process = Process.GetProcessById((int)pid);
+                if (!IsOwnedProtectionProcess(process) || !collectedProcessIds.Add(process.Id))
                 {
                     process.Dispose();
+                    process = null;
                     continue;
                 }
 
                 processes.Add(process);
+                process = null;
             }
-            catch
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                // Процесс уже завершился или недоступен.
+                // Процесс уже завершился, повторно использованный PID не прошёл проверку пути или доступ запрещён.
+            }
+            finally
+            {
+                process?.Dispose();
             }
         }
 
         foreach (var candidate in FindOwnedWinwsProcesses())
-            processes.Add(candidate);
+        {
+            if (collectedProcessIds.Add(candidate.Id))
+            {
+                processes.Add(candidate);
+            }
+            else
+            {
+                candidate.Dispose();
+            }
+        }
 
         return processes;
     }
