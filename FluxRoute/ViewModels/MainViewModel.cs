@@ -1039,6 +1039,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsAnyEngineRunning));
         OnPropertyChanged(nameof(ProtectionModeText));
         OnPropertyChanged(nameof(StrategyStatusText));
+        NotifyYouTubeLabAvailability();
     }
 
     public string MainActionButtonText => IsRunning ? "⏹ Остановить" : "▶ Запустить";
