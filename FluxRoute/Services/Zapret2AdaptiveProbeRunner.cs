@@ -1205,8 +1205,9 @@ throw 'Параметр TCP timestamps недоступен.'
         {
             lock (_sync)
             {
-                if (string.IsNullOrWhiteSpace(_videoId))
-                    _videoId = videoId;
+                // Keep the most recent attempted ID. A later successful metadata lookup
+                // replaces it with the video ID whose segment was actually measured.
+                _videoId = videoId;
             }
         }
 
