@@ -60,6 +60,15 @@ public sealed class ChromeTelemetryPipeService : BackgroundService
                 if (connected)
                     _logger.LogWarning(exception, "Соединение с монитором YouTube из Chrome прервано.");
             }
+            catch (Exception exception) when (
+                exception is not OutOfMemoryException
+                and not OperationCanceledException)
+            {
+                // Ошибка одного снимка или обработчика подписчика не должна останавливать
+                // фоновый сервис телеметрии и весь FluxRoute. Канал будет переподключён.
+                _logger.LogError(exception,
+                    "Ошибка приёма телеметрии Chrome; канал будет переподключён.");
+            }
 
             try
             {
