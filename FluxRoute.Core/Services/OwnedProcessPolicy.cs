@@ -4,7 +4,11 @@ namespace FluxRoute.Core.Services;
 /// <param name="Pid">Идентификатор процесса.</param>
 /// <param name="ProcessName">Имя образа без расширения (winws, winws2).</param>
 /// <param name="ExecutablePath">Полный путь к исполняемому файлу, если его удалось получить.</param>
-public sealed record EngineProcessInfo(int Pid, string ProcessName, string? ExecutablePath);
+public sealed record EngineProcessInfo(
+    int Pid,
+    string ProcessName,
+    string? ExecutablePath,
+    long? StartTimeUtcTicks = null);
 
 /// <summary>
 /// Правила принадлежности процессов движка FluxRoute (ревью 4).
@@ -84,6 +88,16 @@ public static class OwnedProcessPolicy
                 try
                 {
                     var processId = process.Id;
+                    long? startTimeUtcTicks = null;
+                    try
+                    {
+                        startTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks;
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        // Без времени старта процесс можно учитывать, но нельзя безопасно завершать по PID.
+                    }
+
                     string? executablePath;
                     try
                     {
@@ -95,7 +109,7 @@ public static class OwnedProcessPolicy
                         executablePath = null;
                     }
 
-                    result.Add(new EngineProcessInfo(processId, name, executablePath));
+                    result.Add(new EngineProcessInfo(processId, name, executablePath, startTimeUtcTicks));
                 }
                 catch (Exception exception) when (
                     exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -141,9 +155,29 @@ public static class OwnedProcessPolicy
         {
             try
             {
+                if (process.StartTimeUtcTicks is null)
+                {
+                    onProgress?.Invoke(
+                        $"⚠️ Не удалось подтвердить время старта {process.ProcessName} (PID {process.Pid}); процесс оставлен без изменений.");
+                    continue;
+                }
+
                 using var handle = System.Diagnostics.Process.GetProcessById(process.Pid);
+                if (handle.HasExited || !MatchesProcessIdentity(process, handle))
+                {
+                    onProgress?.Invoke(
+                        $"⚠️ PID {process.Pid} больше не принадлежит исходному процессу {process.ProcessName}; новый процесс не затронут.");
+                    continue;
+                }
+
                 handle.Kill(entireProcessTree: true);
-                handle.WaitForExit(5000);
+                if (!handle.WaitForExit(5000))
+                {
+                    onProgress?.Invoke(
+                        $"⚠️ Процесс {process.ProcessName} (PID {process.Pid}) не завершился за отведённое время.");
+                    continue;
+                }
+
                 killed++;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -227,6 +261,44 @@ public static class OwnedProcessPolicy
             engineDirectories,
             processName,
             enumeration.EnumerationFailed);
+    }
+
+    /// <summary>
+    /// Проверяет, что открытый handle всё ещё относится к процессу, который был обнаружен ранее.
+    /// Сверяются PID, время старта и полный путь, чтобы повторное использование PID не затронуло другой процесс.
+    /// </summary>
+    public static bool MatchesProcessIdentity(EngineProcessInfo expected, System.Diagnostics.Process actual)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(actual);
+
+        if (expected.Pid <= 0
+            || expected.StartTimeUtcTicks is null
+            || string.IsNullOrWhiteSpace(expected.ExecutablePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (actual.HasExited
+                || actual.Id != expected.Pid
+                || actual.StartTime.ToUniversalTime().Ticks != expected.StartTimeUtcTicks.Value)
+            {
+                return false;
+            }
+
+            var actualPath = ProcessPathResolver.Resolve(actual.Id);
+            return !string.IsNullOrWhiteSpace(actualPath)
+                && string.Equals(
+                    Path.GetFullPath(actualPath),
+                    Path.GetFullPath(expected.ExecutablePath),
+                    StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Принадлежит ли процесс FluxRoute по пути исполняемого файла.</summary>
