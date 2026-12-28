@@ -37,12 +37,21 @@ FluxRoute (по пути исполняемого файла с проверко
 - GPG-проверку можно включить отдельно: положить собственный публичный ключ `GPG-by-kopop2000.asc` рядом с приложением и публиковать соответствующий `SHA256SUMS.txt.asc` в каждом release. При наличии собственного ключа и работающего `gpg.exe` проверка подписи становится обязательной; отсутствие или неверная подпись блокирует обновление. Без собственного ключа приложение явно сообщает, что проверена только SHA-256 по HTTPS-манифесту.
 - После обновления приложение перезапускается.
 
-**Обновление не перезаписывает пользовательские движки.** Каталоги `engine/` (Flowseal/Zapret1),
-`engine2/` (Zapret2) и `mods/` исключены из обычного рекурсивного копирования. Установленный
-`engine2/` остаётся нетронутым, поскольку в нём находятся работающий `winws2.exe`, DLL и драйвер
-WinDivert. Для старой установки без `engine2/winws2.exe` updater один раз копирует комплект из
-проверенного пакета. Installer использует такое же правило: заполнить отсутствующий `engine2/`,
-но не обновлять существующую папку. Настройки и логи пользователя тоже не перезаписываются.
+**Обновление приложения не затрагивает установленный Zapret2.** Официальный комплект
+`winws2.exe`, Lua, WinDivert и Cygwin устанавливается отдельно по кнопке
+**«Установить / проверить официальный Zapret2»** на вкладке **YouTube Adaptive Lab**.
+Он хранится в `%LocalAppData%\FluxRoute\engine2`, а не в папке установки FluxRoute.
+Установщик скачивает закреплённый Windows-bundle Bol-Van, сверяет точный размер и SHA-256,
+безопасно извлекает только `zapret-winws`, проверяет наличие всех обязательных файлов и
+устанавливает комплект через staging-каталог с резервной копией предыдущей папки.
+Если обнаружен любой работающий `winws2.exe`, установка останавливается, чтобы не менять
+файлы используемого движка.
+
+Обычные Installer и Portable-релизы FluxRoute **не содержат** бинарники Zapret2 или драйвер
+WinDivert. Поэтому обновление приложения не перезаписывает WinDivert и не меняет версию
+Zapret2. В portable-режиме локальные каталоги `engine/`, legacy `engine2/` и `mods/`
+также исключены из рекурсивного копирования; стандартная установка Zapret2 находится вне
+папки приложения. Настройки и логи пользователя тоже не перезаписываются.
 
 Скачать артефакты вручную можно со страницы
 [Releases](https://github.com/kopop2000/FluxRoute/releases).
@@ -53,8 +62,7 @@ Installer собирается Inno Setup 6; версия обязательна
 
 ```powershell
 dotnet publish .\FluxRoute\FluxRoute.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\publish
-pwsh -File installer\prepare-flowseal.ps1 -PublishDir .\publish      # отдельный пакет Flowseal/Zapret1
-pwsh -File installer\prepare-zapret2.ps1 -PublishDir .\publish       # pinned winws2 + Lua + WinDivert
+pwsh -File installer\prepare-flowseal.ps1 -PublishDir .\publish      # подготовить Flowseal/Zapret1
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /DAppVersion=1.7.2 installer\FluxRoute.iss
 ```
 
@@ -88,8 +96,9 @@ GitHub attestation; для GPG нужно настроить свой ключ �
        git tag vX.Y.Z
        git push origin vX.Y.Z
 
-3. GitHub Actions соберёт Windows x64, проверит тесты, упакует Flowseal/Zapret1 и отдельный
-   закреплённый комплект Zapret2, создаст Installer/Portable, SHA-256 manifest и attestation.
+3. GitHub Actions соберёт Windows x64, проверит тесты, подготовит Flowseal/Zapret1 для
+   Installer/Portable, создаст SHA-256 manifest и attestation. Zapret2 устанавливается
+   отдельно из YouTube Adaptive Lab после установки FluxRoute.
 4. После проверки workflow опубликует immutable release. Уже существующий релиз с этим тегом
    изменять нельзя.
 
