@@ -24,6 +24,22 @@ public sealed class Zapret2ProcessHostTests
     }
 
     [Fact]
+    public void Snapshot_ReturnsUnknownState_AfterHostIsDisposed()
+    {
+        var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            _ => Array.Empty<Process>());
+
+        host.Dispose();
+
+        var snapshot = host.Snapshot();
+
+        Assert.False(snapshot.IsKnown);
+        Assert.False(snapshot.IsRunning);
+        Assert.Contains("служба управления winws2 уже завершена", snapshot.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Snapshot_ReturnsRunningState_WhenProcessIsEnumerated()
     {
         using var currentProcess = Process.GetCurrentProcess();
