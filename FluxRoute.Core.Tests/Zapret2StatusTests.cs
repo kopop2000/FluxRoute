@@ -113,7 +113,26 @@ public sealed class Zapret2StatusTests
 
         Assert.False(result.Success);
         Assert.Equal(ProtectionStatus.Error, service.Current.Status);
+        Assert.False(service.Current.Winws2StateKnown);
         Assert.Contains("Внешний winws2", service.Current.DiagnosticMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StatusService_StopFailureAndSnapshotException_LeavesProcessStateUnknown()
+    {
+        var host = new Mock<IZapret2ProcessHost>();
+        host.Setup(x => x.StopAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Zapret2OperationResult(false, "Не удалось безопасно остановить winws2."));
+        host.Setup(x => x.Snapshot())
+            .Throws(new System.ComponentModel.Win32Exception("Access denied"));
+        var service = CreateService(host);
+
+        var result = await service.StopAsync();
+
+        Assert.False(result.Success);
+        Assert.Equal(ProtectionStatus.Error, service.Current.Status);
+        Assert.False(service.Current.Winws2StateKnown);
+        Assert.Contains("Не удалось безопасно проверить", service.Current.DiagnosticMessage);
     }
 
     [Fact]
@@ -154,6 +173,7 @@ public sealed class Zapret2StatusTests
 
         Assert.False(result.Success);
         Assert.Equal(ProtectionStatus.Error, service.Current.Status);
+        Assert.False(service.Current.Winws2StateKnown);
         Assert.Contains("Внешний winws2", service.Current.DiagnosticMessage, StringComparison.Ordinal);
         host.Verify(x => x.StartAsync(It.IsAny<Zapret2StartRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
