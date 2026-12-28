@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -126,7 +127,9 @@ public sealed class Zapret2EngineInstaller
             EnsureNoWinws2Processes();
 
             var stagingDirectory = Path.Combine(localRoot, ".engine2-staging-" + Guid.NewGuid().ToString("N"));
-            var backupDirectory = targetDirectory + ".backup-" + DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss");
+            var backupDirectory = targetDirectory + ".backup-"
+                + DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss")
+                + "-" + Guid.NewGuid().ToString("N")[..8];
             Directory.CreateDirectory(stagingDirectory);
 
             try
