@@ -31,7 +31,7 @@ public sealed class Zapret2EngineLocatorTests
         var userInstall = Zapret2EngineLocator.GetInstallDirectory(localAppData);
         CreateValidEngine(userInstall);
 
-        Assert.False(Zapret2EngineLocator.IsCompatibleEngineDirectory(userInstall));
+        Assert.False(Zapret2EngineLocator.IsCompatibleEngineDirectory(userInstall, localAppData));
         Assert.Null(Zapret2EngineLocator.FindEngineDirectory(
             applicationBaseDirectory: Path.Combine(sandbox.Path, "application"),
             localAppDataRoot: localAppData));
