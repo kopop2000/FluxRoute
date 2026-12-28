@@ -496,8 +496,10 @@ public sealed class InstallerPackageContractTests
         var iss = ReadIss();
 
         Assert.Contains("EngineDirectoryProbed", iss, StringComparison.Ordinal);
+        Assert.Contains("Zapret2EngineDirectoryProbed", iss, StringComparison.Ordinal);
         Assert.Contains("ModsDirectoryProbed", iss, StringComparison.Ordinal);
         Assert.Contains("if not EngineDirectoryProbed then", iss, StringComparison.Ordinal);
+        Assert.Contains("if not Zapret2EngineDirectoryProbed then", iss, StringComparison.Ordinal);
         Assert.Contains("if not ModsDirectoryProbed then", iss, StringComparison.Ordinal);
     }
 
