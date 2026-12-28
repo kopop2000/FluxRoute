@@ -255,12 +255,6 @@ public partial class MainViewModel
             arguments.Add("--lua-init=@" + path);
     }
 
-    private string GetZapret2ExecutablePath()
-    {
-        var engine = GetZapret2EngineDirectory();
-        return Path.Combine(engine, "bin", "winws2.exe");
-    }
-
     /// <summary>
     /// Работает ли СВОЙ zapret2 (winws2). Принадлежность определяется по пути исполняемого файла со
     /// строгой границей каталога и без <c>MainModule</c> (ревью 16): чужой <c>winws2</c> не удерживает
@@ -269,7 +263,7 @@ public partial class MainViewModel
     internal bool IsZapret2Running =>
         OwnedProcessPolicy.CheckOwnership(GetZapret2EngineDirectories(), "winws2").MayBeOwned;
 
-    /// <summary>Каталоги движка zapret2 (engine2, engine/zapret2, engine).</summary>
+    /// <summary>Каталоги движка Zapret2: локальная установка и отдельная подпапка engine/zapret2; Flowseal engine исключён.</summary>
     private IReadOnlyList<string> GetZapret2EngineDirectories() =>
         Zapret2EngineLocator.GetSearchDirectories(AppDomain.CurrentDomain.BaseDirectory);
 
