@@ -141,7 +141,7 @@
             <Border Background="#291F14" BorderBrush="#735323" BorderThickness="1"
                     CornerRadius="9" Padding="12" Margin="0,0,0,10">
                 <TextBlock Foreground="#E8C98D" FontSize="10" TextWrapping="Wrap"
-                           Text="Важно: подбор запускает отдельные winws2-процессы и требует остановленной текущей защиты и других DPI-инструментов. Если найден winws/winws2/nfqws, запуск будет отменён. Системные TCP timestamps автоматически не меняются. Тестируется TCP/HTTP/1.1; QUIC/HTTP3 будет отдельным этапом." />
+                           Text="Важно: подбор запускает отдельные winws2-процессы и требует остановленной текущей защиты и других DPI-инструментов. Если найден winws, winws2, nfqws2, nfqws или goodbyedpi, запуск будет отменён. Системные TCP timestamps автоматически не меняются. Тестируется TCP/HTTP/1.1; QUIC/HTTP3 будет отдельным этапом." />
             </Border>
 
             <Border Style="{StaticResource LabCard}">
