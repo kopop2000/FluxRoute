@@ -53,7 +53,7 @@ public sealed class ProbeSourcePortLeaseTests
         var lease = new Zapret2AdaptiveProbeRunner.ProbeSourcePortLease(8);
         var socket = lease.Rent();
 
-        Assert.True(socket.IsBound);
+        Assert.IsType<IPEndPoint>(socket.LocalEndPoint);
         lease.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => _ = socket.LocalEndPoint);
