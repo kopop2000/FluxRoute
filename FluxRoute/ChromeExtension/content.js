@@ -16,6 +16,7 @@
     let totalStallMilliseconds = 0;
     let playbackErrorCount = 0;
     let segmentBytesSinceSample = 0;
+    let segmentTransferDurationMillisecondsSinceSample = 0;
     let segmentCountSinceSample = 0;
     let segmentSizesVisibleSinceSample = false;
     let lastSampleAt = performance.now();
@@ -115,6 +116,7 @@
             && !video.paused
             && video.currentTime > 0.1;
         segmentBytesSinceSample = 0;
+        segmentTransferDurationMillisecondsSinceSample = 0;
         segmentCountSinceSample = 0;
         segmentSizesVisibleSinceSample = false;
         lastSampleAt = performance.now();
@@ -167,8 +169,15 @@
                     : 0;
 
             if (visibleBytes > 0) {
-                segmentBytesSinceSample += visibleBytes;
-                segmentSizesVisibleSinceSample = true;
+                const responseDuration = entry.responseEnd > entry.responseStart
+                    ? entry.responseEnd - entry.responseStart
+                    : entry.duration;
+
+                if (Number.isFinite(responseDuration) && responseDuration > 0) {
+                    segmentBytesSinceSample += visibleBytes;
+                    segmentTransferDurationMillisecondsSinceSample += responseDuration;
+                    segmentSizesVisibleSinceSample = true;
+                }
             }
 
             if (typeof entry.nextHopProtocol === "string" && entry.nextHopProtocol.length > 0) {
@@ -234,7 +243,8 @@
         const now = performance.now();
         const elapsedSeconds = Math.max(0.1, (now - lastSampleAt) / 1000);
         const segmentBytesPerSecond = segmentSizesVisibleSinceSample
-            ? segmentBytesSinceSample / elapsedSeconds
+            && segmentTransferDurationMillisecondsSinceSample > 0
+            ? segmentBytesSinceSample / (segmentTransferDurationMillisecondsSinceSample / 1000)
             : null;
         const counters = getPlaybackCounters(video);
         const activeStallMilliseconds = stallStartedAt > 0
@@ -280,6 +290,7 @@
         }
 
         segmentBytesSinceSample = 0;
+        segmentTransferDurationMillisecondsSinceSample = 0;
         segmentCountSinceSample = 0;
         segmentSizesVisibleSinceSample = false;
         lastSampleAt = now;
