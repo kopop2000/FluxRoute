@@ -18,7 +18,8 @@ public sealed record Zapret2HealthInput(
     bool StrategyActive,
     bool ConnectionHealthy,
     bool CriticalLogErrors,
-    bool TrafficMonitoringAvailable);
+    bool TrafficMonitoringAvailable,
+    bool Winws2StateKnown = true);
 
 public sealed record Zapret2RuntimeRequest(
     string EngineDirectory,
