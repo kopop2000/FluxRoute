@@ -114,7 +114,7 @@ public static class AppUpdateCopyPolicy
 
         var sourceEngine = EscapeBatchPath(Path.Combine(sourceRoot, "engine2"));
         var targetEngine = EscapeBatchPath(Path.Combine(targetRoot, "engine2"));
-        return $"if not exist \\"{targetEngine}\\\\" robocopy \\"{sourceEngine}\\" \\"{targetEngine}\\" /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP";
+        return $"if not exist \"{targetEngine}\" robocopy \"{sourceEngine}\" \"{targetEngine}\" /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP";
     }
 
     /// <summary>Проверяет, что portable-пакет содержит исполняемый файл Zapret2.</summary>
@@ -123,7 +123,7 @@ public static class AppUpdateCopyPolicy
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
         var executable = Path.Combine(sourceRoot, "engine2", "winws2.exe")
             .Replace("%", "%%", StringComparison.Ordinal);
-        return $"if not exist \\"{executable}\\" goto update_abort_zapret2_engine";
+        return $"if not exist \"{executable}\" goto update_abort_zapret2_engine";
     }
 
     /// <summary>
