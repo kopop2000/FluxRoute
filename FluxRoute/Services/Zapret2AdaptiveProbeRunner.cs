@@ -364,6 +364,7 @@ throw 'Параметр TCP timestamps недоступен.'
             {
                 timeoutCts.Token.ThrowIfCancellationRequested();
                 failureStage = "YouTubePlayerApi";
+                metrics.SetVideoIdAttempt(videoId);
                 var player = await GetVideoStreamUrlAsync(
                     client,
                     pageResult.ApiKey!,
@@ -1228,6 +1229,15 @@ throw 'Параметр TCP timestamps недоступен.'
         public void SetPing(double? milliseconds)
         {
             lock (_sync) _pingMilliseconds = milliseconds;
+        }
+
+        public void SetVideoIdAttempt(string videoId)
+        {
+            lock (_sync)
+            {
+                if (string.IsNullOrWhiteSpace(_videoId))
+                    _videoId = videoId;
+            }
         }
 
         public void SetVideoMetadata(string videoId, int height)
