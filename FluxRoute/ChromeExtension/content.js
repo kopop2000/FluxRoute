@@ -16,10 +16,10 @@
     let totalStallMilliseconds = 0;
     let playbackErrorCount = 0;
     let segmentBytesSinceSample = 0;
-    let segmentTransferDurationMillisecondsSinceSample = 0;
+    let segmentWindowStartMillisecondsSinceSample = null;
+    let segmentWindowEndMillisecondsSinceSample = null;
     let segmentCountSinceSample = 0;
     let segmentSizesVisibleSinceSample = false;
-    let lastSampleAt = performance.now();
     let transportProtocol = "unknown";
 
     function createSessionId() {
@@ -116,10 +116,10 @@
             && !video.paused
             && video.currentTime > 0.1;
         segmentBytesSinceSample = 0;
-        segmentTransferDurationMillisecondsSinceSample = 0;
+        segmentWindowStartMillisecondsSinceSample = null;
+        segmentWindowEndMillisecondsSinceSample = null;
         segmentCountSinceSample = 0;
         segmentSizesVisibleSinceSample = false;
-        lastSampleAt = performance.now();
         transportProtocol = "unknown";
 
         activeVideoHandlers = {
@@ -162,22 +162,35 @@
 
             // Resource Timing может скрывать размеры cross-origin ресурсов без Timing-Allow-Origin.
             // Нулевые значения не трактуем как нулевой трафик: в таком случае поле останется null.
-            const visibleBytes = entry.transferSize > 0
-                ? entry.transferSize
-                : entry.encodedBodySize > 0
-                    ? entry.encodedBodySize
+            // Prefer encoded body bytes. transferSize is used only as a fallback and may include
+            // response headers. A hidden cross-origin size remains unknown (null), never zero.
+            const visibleBytes = entry.encodedBodySize > 0
+                ? entry.encodedBodySize
+                : entry.transferSize > 0
+                    ? entry.transferSize
                     : 0;
 
-            if (visibleBytes > 0) {
-                const responseDuration = entry.responseEnd > entry.responseStart
-                    ? entry.responseEnd - entry.responseStart
-                    : entry.duration;
+            const transferStart = Number.isFinite(entry.responseStart) && entry.responseStart > 0
+                ? entry.responseStart
+                : entry.startTime;
+            const transferEnd = Number.isFinite(entry.responseEnd) && entry.responseEnd > transferStart
+                ? entry.responseEnd
+                : entry.startTime + entry.duration;
 
-                if (Number.isFinite(responseDuration) && responseDuration > 0) {
-                    segmentBytesSinceSample += visibleBytes;
-                    segmentTransferDurationMillisecondsSinceSample += responseDuration;
-                    segmentSizesVisibleSinceSample = true;
-                }
+            if (visibleBytes > 0
+                && Number.isFinite(transferStart)
+                && Number.isFinite(transferEnd)
+                && transferEnd > transferStart) {
+                segmentBytesSinceSample += visibleBytes;
+                segmentWindowStartMillisecondsSinceSample =
+                    segmentWindowStartMillisecondsSinceSample === null
+                        ? transferStart
+                        : Math.min(segmentWindowStartMillisecondsSinceSample, transferStart);
+                segmentWindowEndMillisecondsSinceSample =
+                    segmentWindowEndMillisecondsSinceSample === null
+                        ? transferEnd
+                        : Math.max(segmentWindowEndMillisecondsSinceSample, transferEnd);
+                segmentSizesVisibleSinceSample = true;
             }
 
             if (typeof entry.nextHopProtocol === "string" && entry.nextHopProtocol.length > 0) {
@@ -240,11 +253,14 @@
             attachVideo(video, videoId);
         }
 
-        const now = performance.now();
-        const elapsedSeconds = Math.max(0.1, (now - lastSampleAt) / 1000);
+        const segmentWindowDurationMilliseconds =
+            segmentWindowStartMillisecondsSinceSample !== null
+            && segmentWindowEndMillisecondsSinceSample !== null
+            ? segmentWindowEndMillisecondsSinceSample - segmentWindowStartMillisecondsSinceSample
+            : 0;
         const segmentBytesPerSecond = segmentSizesVisibleSinceSample
-            && segmentTransferDurationMillisecondsSinceSample > 0
-            ? segmentBytesSinceSample / (segmentTransferDurationMillisecondsSinceSample / 1000)
+            && segmentWindowDurationMilliseconds > 0
+            ? segmentBytesSinceSample / (segmentWindowDurationMilliseconds / 1000)
             : null;
         const counters = getPlaybackCounters(video);
         const activeStallMilliseconds = stallStartedAt > 0
@@ -292,10 +308,10 @@
         }
 
         segmentBytesSinceSample = 0;
-        segmentTransferDurationMillisecondsSinceSample = 0;
+        segmentWindowStartMillisecondsSinceSample = null;
+        segmentWindowEndMillisecondsSinceSample = null;
         segmentCountSinceSample = 0;
         segmentSizesVisibleSinceSample = false;
-        lastSampleAt = now;
     }
 
     startResourceObserver();
