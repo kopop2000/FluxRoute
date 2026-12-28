@@ -882,7 +882,9 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 "# Одна строка соответствует одному аргументу ProcessStartInfo.ArgumentList.",
                 "# Применяйте профиль через FluxRoute; не вставляйте строки по одной в CMD.",
                 $"# Executable: {startRequest.ExecutablePath}",
-                $"# WorkingDirectory: {startRequest.WorkingDirectory}"
+                $"# WorkingDirectory: {startRequest.WorkingDirectory}",
+                $"# Catalogue recipe SHA-256: {bestCandidate.Recipe.RecipeSha256}",
+                $"# Effective recipe SHA-256: {bestCandidate.Recipe.MutationSha256 ?? bestCandidate.Recipe.RecipeSha256}"
             };
             bestArguments.AddRange(startRequest.Arguments);
             await File.WriteAllLinesAsync(
@@ -1283,7 +1285,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             ["name"] = recipe.DisplayName,
             ["chain"] = recipe.Chain,
             ["processing"] = recipe.Processing,
-            ["recipeSha256"] = recipe.RecipeSha256,
+            ["catalogueRecipeSha256"] = recipe.RecipeSha256,
+            ["effectiveRecipeSha256"] = recipe.MutationSha256 ?? recipe.RecipeSha256,
             ["init"] = recipe.Init,
             ["arguments"] = recipe.Arguments,
             ["needsTimestamps"] = recipe.NeedsTimestamps,
