@@ -97,8 +97,8 @@ public partial class MainViewModel
     {
         _youtubeLabEngineInstaller = engineInstaller;
         _youtubeLabService = service;
-        _youtubeLabLastRun = service.LatestRun ?? service.LastSuccessfulRun;
-        _youtubeLabLastSuccessfulRun = service.LastSuccessfulRun;
+        _youtubeLabLastRun = service?.LatestRun ?? service?.LastSuccessfulRun;
+        _youtubeLabLastSuccessfulRun = service?.LastSuccessfulRun;
         _youtubeLabCurrentMessage = _youtubeLabLastRun?.Message;
         if (_youtubeLabService is not null)
             _youtubeLabService.Updated += OnYouTubeLabUpdated;
