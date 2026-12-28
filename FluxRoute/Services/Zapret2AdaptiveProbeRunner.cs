@@ -779,7 +779,7 @@ throw 'Параметр TCP timestamps недоступен.'
             request,
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken).ConfigureAwait(false);
-        var ttfb = stopwatch.Elapsed.TotalMilliseconds;
+        var responseHeadersMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
         var body = await ReadAtMostAsync(response.Content, MaximumPageBytes, cancellationToken)
             .ConfigureAwait(false);
         var html = Encoding.UTF8.GetString(body);
@@ -796,7 +796,7 @@ throw 'Параметр TCP timestamps недоступен.'
         metrics.SetPageResult(
             pageSuccess,
             (int)response.StatusCode,
-            ttfb,
+            responseHeadersMilliseconds,
             body.LongLength,
             response.Version.ToString());
 
@@ -1231,7 +1231,7 @@ throw 'Параметр TCP timestamps недоступен.'
                     VideoId = _videoId,
                     YoutubePageSucceeded = _pageSucceeded,
                     YoutubeHttpStatus = _pageStatus,
-                    YoutubeTimeToFirstByteMilliseconds = _pageTtfb,
+                    YoutubeResponseHeadersMilliseconds = _pageTtfb,
                     YoutubePageBytes = _pageBytes,
                     VideoMetadataSucceeded = _videoMetadataSucceeded,
                     VideoSegmentSucceeded = _segmentBytes > 0,

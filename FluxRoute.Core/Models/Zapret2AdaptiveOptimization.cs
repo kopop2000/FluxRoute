@@ -51,7 +51,7 @@ public sealed record AdaptiveProbeMetrics
     public string? VideoId { get; init; }
     public bool YoutubePageSucceeded { get; init; }
     public int? YoutubeHttpStatus { get; init; }
-    public double? YoutubeTimeToFirstByteMilliseconds { get; init; }
+    public double? YoutubeResponseHeadersMilliseconds { get; init; }
     public long YoutubePageBytes { get; init; }
     public bool VideoMetadataSucceeded { get; init; }
     public bool VideoSegmentSucceeded { get; init; }
