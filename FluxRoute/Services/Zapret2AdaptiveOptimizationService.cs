@@ -339,10 +339,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 });
             }
 
-            baselineVerifiedRepetitions = baselineTrials.Count(trial =>
-                trial.YoutubePageSucceeded
-                && trial.VideoMetadataSucceeded
-                && trial.VideoSegmentSucceeded);
+            baselineVerifiedRepetitions = baselineTrials.Count(IsVerifiedVideoTrial);
             baseline = AggregateMetrics(baselineTrials);
             if (baselineVerifiedRepetitions < 2)
             {
@@ -490,15 +487,16 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                     chosenVideoId = metrics.VideoId;
 
                 var score = Score(metrics, baseline);
+                var videoVerified = IsVerifiedVideoTrial(metrics);
                 var evaluation = new AdaptiveCandidateEvaluation
                 {
                     Recipe = recipe,
                     Metrics = metrics,
                     Score = score,
-                    IsVideoVerified = metrics.VideoSegmentSucceeded,
+                    IsVideoVerified = videoVerified,
                     Repetitions = 1,
-                    SuccessfulRepetitions = metrics.VideoSegmentSucceeded ? 1 : 0,
-                    Stability = metrics.VideoSegmentSucceeded ? 1 : 0
+                    SuccessfulRepetitions = videoVerified ? 1 : 0,
+                    Stability = videoVerified ? 1 : 0
                 };
 
                 if (evaluation.IsVideoVerified)
@@ -673,15 +671,16 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
 
                     candidatesTested++;
                     completedSteps++;
+                    var videoVerified = IsVerifiedVideoTrial(metrics);
                     var tuned = new AdaptiveCandidateEvaluation
                     {
                         Recipe = mutation,
                         Metrics = metrics,
                         Score = Score(metrics, baseline),
-                        IsVideoVerified = metrics.VideoSegmentSucceeded,
+                        IsVideoVerified = videoVerified,
                         Repetitions = 1,
-                        SuccessfulRepetitions = metrics.VideoSegmentSucceeded ? 1 : 0,
-                        Stability = metrics.VideoSegmentSucceeded ? 1 : 0
+                        SuccessfulRepetitions = videoVerified ? 1 : 0,
+                        Stability = videoVerified ? 1 : 0
                     };
 
                     if (tuned.IsVideoVerified)
@@ -1123,14 +1122,14 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         return null;
     }
 
-    private static AdaptiveOptimizationOptions NormalizeOptions(AdaptiveOptimizationOptions? options)
+    internal static AdaptiveOptimizationOptions NormalizeOptions(AdaptiveOptimizationOptions? options)
     {
         options ??= new AdaptiveOptimizationOptions();
         return new AdaptiveOptimizationOptions
         {
             MaximumCatalogCandidates = Math.Clamp(options.MaximumCatalogCandidates, 1, 484),
             FinalistCount = Math.Clamp(options.FinalistCount, 1, 10),
-            FinalistRepetitions = Math.Clamp(options.FinalistRepetitions, 1, 5),
+            FinalistRepetitions = Math.Clamp(options.FinalistRepetitions, 3, 5),
             MaximumParameterMutationsPerFinalist = Math.Clamp(options.MaximumParameterMutationsPerFinalist, 0, 20),
             SourcePortCount = Math.Clamp(options.SourcePortCount, 8, 64),
             RequestTimeout = TimeSpan.FromSeconds(Math.Clamp(options.RequestTimeout.TotalSeconds, 5, 60)),
@@ -1138,12 +1137,12 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         };
     }
 
-    private static AdaptiveCandidateEvaluation AggregateEvaluation(
+    internal static AdaptiveCandidateEvaluation AggregateEvaluation(
         Zapret2AdaptiveRecipe recipe,
         IReadOnlyList<AdaptiveProbeMetrics> trials,
         AdaptiveProbeMetrics baseline)
     {
-        var successes = trials.Count(metrics => metrics.VideoSegmentSucceeded);
+        var successes = trials.Count(IsVerifiedVideoTrial);
         var scores = trials.Select(metrics => Score(metrics, baseline)).ToArray();
         var successfulScores = scores.Where(score => score > 0).ToArray();
         var stability = trials.Count == 0 ? 0 : (double)successes / trials.Count;
@@ -1167,7 +1166,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         if (trials.Count == 0)
             return new AdaptiveProbeMetrics();
 
-        var successful = trials.Where(metrics => metrics.VideoSegmentSucceeded).ToArray();
+        var successful = trials.Where(IsVerifiedVideoTrial).ToArray();
         var preferred = successful.Length > 0 ? successful : trials.ToArray();
 
         return new AdaptiveProbeMetrics
@@ -1199,10 +1198,15 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         };
     }
 
+    private static bool IsVerifiedVideoTrial(AdaptiveProbeMetrics metrics) =>
+        metrics.YoutubePageSucceeded
+        && metrics.VideoMetadataSucceeded
+        && metrics.VideoSegmentSucceeded;
+
     private static bool HasStrictMajority(int successes, int total) =>
         total > 0 && successes > total / 2;
 
-    private static double Score(AdaptiveProbeMetrics metrics, AdaptiveProbeMetrics baseline)
+    internal static double Score(AdaptiveProbeMetrics metrics, AdaptiveProbeMetrics baseline)
     {
         if (!metrics.VideoSegmentSucceeded || !metrics.VideoMetadataSucceeded || !metrics.YoutubePageSucceeded)
             return 0;
