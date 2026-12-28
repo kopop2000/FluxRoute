@@ -37,7 +37,15 @@ public sealed record Zapret2AdaptiveRecipe
     public bool StockTlsPattern { get; init; }
     public bool RequiresActualTlsGuard { get; init; }
     public bool PrefixOnly { get; init; }
+    /// <summary>SHA-256 исходной записи в закреплённом каталоге.</summary>
     public string RecipeSha256 { get; init; } = string.Empty;
+
+    /// <summary>
+    /// SHA-256 фактически проверенных Init + ordered Arguments для параметрической мутации.
+    /// Использует каноническую схему fluxroute-zapret2-mutation-v1.
+    /// </summary>
+    public string? MutationSha256 { get; init; }
+
     public bool IsParameterMutation { get; init; }
     public string? MutationDescription { get; init; }
 
