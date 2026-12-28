@@ -622,21 +622,29 @@ throw 'Параметр TCP timestamps недоступен.'
 
         arguments.AddRange(recipe.Arguments);
 
-        var handlers = recipe.Arguments
+        var assertions = BuildLuaPreflightAssertions(recipe);
+        if (assertions.Count > 0)
+            arguments.Add("--lua-init=" + string.Join("; ", assertions));
+
+        return arguments;
+    }
+
+    internal static IReadOnlyList<string> BuildLuaPreflightAssertions(Zapret2AdaptiveRecipe recipe)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+
+        var assertions = recipe.Arguments
             .Where(argument => argument.StartsWith("--lua-desync=", StringComparison.Ordinal))
             .Select(argument => argument["--lua-desync=".Length..].Split(':')[0])
             .Where(handler => Regex.IsMatch(handler, @"\A[a-zA-Z0-9_]+\z", RegexOptions.CultureInvariant))
             .Distinct(StringComparer.Ordinal)
-            .Select(handler => $"assert(type('{handler}')=='function','missing Lua handler {handler}')")
+            .Select(handler => $"assert(type(_G['{handler}'])=='function','missing Lua handler {handler}')")
             .ToList();
 
         if (recipe.StockTlsPattern)
-            handlers.Add("assert(type('fake_default_tls')=='string','missing TLS pattern')");
+            assertions.Add("assert(type(_G['fake_default_tls'])=='string','missing TLS pattern')");
 
-        if (handlers.Count > 0)
-            arguments.Add("--lua-init=" + string.Join("; ", handlers));
-
-        return arguments;
+        return assertions;
     }
 
     private static void AddActualTlsGuardIfRequired(
