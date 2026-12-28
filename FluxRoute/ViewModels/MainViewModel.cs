@@ -188,6 +188,7 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     internal bool HasOwnedProtectionProcesses =>
         OwnedProcessPolicy.CheckOwnership([EngineBinDir], "winws").MayBeOwned
+        || !Zapret2Status.Winws2StateKnown
         || IsZapret2Running;
 
     /// <summary>Имена шагов завершения в порядке выполнения — для тестов production-последовательности.</summary>
