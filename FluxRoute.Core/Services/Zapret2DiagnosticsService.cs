@@ -61,7 +61,9 @@ public sealed class Zapret2DiagnosticsService : IZapret2DiagnosticsService
             Winws2Running: process.IsRunning,
             WinDivertAvailable: HasWinDivert(engineDirectory),
             ProfileLoaded: !string.IsNullOrWhiteSpace(profilePath) && File.Exists(profilePath),
-            StrategyActive: process.IsRunning && !string.IsNullOrWhiteSpace(profilePath) && File.Exists(profilePath),
+            StrategyActive: process.IsOwnedRunning
+                && !string.IsNullOrWhiteSpace(profilePath)
+                && File.Exists(profilePath),
             ConnectionHealthy: connectionHealthy,
             CriticalLogErrors: HasCriticalLogErrors(logPath),
             TrafficMonitoringAvailable: _trafficMonitor?.Sample().IsAvailable ?? false,
