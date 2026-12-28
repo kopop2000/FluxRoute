@@ -2187,6 +2187,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task MainActionAsync()
     {
+        if (YouTubeLabStatus.IsRunning)
+        {
+            AddToRecentLogs("Управление защитой временно заблокировано во время сетевого эксперимента. Отмените подбор на вкладке YouTube Adaptive Lab.");
+            return;
+        }
+
         if (!IsZapret2Selected)
         {
             if (IsRunning) Stop();
