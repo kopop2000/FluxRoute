@@ -1,0 +1,93 @@
+using FluxRoute.Core.Services;
+
+namespace FluxRoute.Core.Tests;
+
+public sealed class Zapret2EngineLocatorTests
+{
+    [Fact]
+    public void FindsValidUserLocalEngine_WithoutTouchingLegacyFlowsealDirectory()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var applicationDirectory = Path.Combine(sandbox.Path, "application");
+        var localAppData = Path.Combine(sandbox.Path, "local");
+        Directory.CreateDirectory(Path.Combine(applicationDirectory, "engine", "bin"));
+
+        // An old Flowseal directory must not be accepted, even when it contains similarly named files.
+        File.WriteAllText(Path.Combine(applicationDirectory, "engine", "bin", "winws2.exe"), "not-zapret2");
+
+        var expectedEngine = Zapret2EngineLocator.GetInstallDirectory(localAppData);
+        CreateValidEngine(expectedEngine);
+
+        var selected = Zapret2EngineLocator.FindEngineDirectory(applicationDirectory, localAppData);
+
+        Assert.Equal(expectedEngine, selected);
+    }
+
+    [Fact]
+    public void DoesNotTreatLegacyEngineFolderAsZapret2()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var applicationDirectory = Path.Combine(sandbox.Path, "application");
+        var localAppData = Path.Combine(sandbox.Path, "local");
+        var legacyEngine = Path.Combine(applicationDirectory, "engine");
+        CreateValidEngine(legacyEngine);
+
+        var selected = Zapret2EngineLocator.FindEngineDirectory(applicationDirectory, localAppData);
+
+        Assert.Null(selected);
+    }
+
+    [Fact]
+    public void RejectsIncompleteZapret2Bundle()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var engine = Path.Combine(sandbox.Path, "engine2");
+        Directory.CreateDirectory(Path.Combine(engine, "lua"));
+        File.WriteAllText(Path.Combine(engine, "winws2.exe"), "placeholder");
+        File.WriteAllText(Path.Combine(engine, "lua", "zapret-lib.lua"), "return {}");
+        File.WriteAllText(Path.Combine(engine, "lua", "zapret-antidpi.lua"), "return {}");
+        File.WriteAllText(Path.Combine(engine, "WinDivert.dll"), "placeholder");
+        File.WriteAllText(Path.Combine(engine, "WinDivert64.sys"), "placeholder");
+
+        Assert.False(Zapret2EngineLocator.IsCompatibleEngineDirectory(engine));
+    }
+
+    private static void CreateValidEngine(string root)
+    {
+        Directory.CreateDirectory(Path.Combine(root, "lua"));
+        File.WriteAllText(Path.Combine(root, "winws2.exe"), "placeholder");
+        File.WriteAllText(Path.Combine(root, "cygwin1.dll"), "placeholder");
+        File.WriteAllText(Path.Combine(root, "WinDivert.dll"), "placeholder");
+        File.WriteAllText(Path.Combine(root, "WinDivert64.sys"), "placeholder");
+        File.WriteAllText(Path.Combine(root, "lua", "zapret-lib.lua"), "return {}");
+        File.WriteAllText(Path.Combine(root, "lua", "zapret-antidpi.lua"), "return {}");
+    }
+
+    private sealed class TemporaryDirectory : IDisposable
+    {
+        public TemporaryDirectory()
+        {
+            Path = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "FluxRoute-Zapret2LocatorTests-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            try
+            {
+                if (Directory.Exists(Path))
+                    Directory.Delete(Path, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+}
