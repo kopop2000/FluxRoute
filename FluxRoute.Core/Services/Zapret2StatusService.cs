@@ -130,7 +130,7 @@ public sealed class Zapret2StatusService : IZapret2StatusService
 
         var stop = await _processHost.StopAsync(ct).ConfigureAwait(false);
         if (!stop.Success)
-            return new(false, $"Восстановление остановлено: {stop.Message}");
+            return FailRepair($"Восстановление не может продолжиться: {stop.Message}");
 
         var delay = request.RestartDelay == default
             ? TimeSpan.FromMilliseconds(250)
@@ -139,36 +139,55 @@ public sealed class Zapret2StatusService : IZapret2StatusService
             await Task.Delay(delay, ct).ConfigureAwait(false);
 
         var start = await _processHost.StartAsync(request.ActiveProfile, ct).ConfigureAwait(false);
+        var failureMessage = start.Message;
         if (start.Success)
         {
             var snapshot = await checkAfterRestart(ct).ConfigureAwait(false);
             if (snapshot.Status is ProtectionStatus.Healthy or ProtectionStatus.Degraded)
                 return new(true, "Zapret2 восстановлен.", start.ProcessId);
+
+            failureMessage = string.IsNullOrWhiteSpace(snapshot.DiagnosticMessage)
+                ? "Проверка после восстановления не пройдена."
+                : snapshot.DiagnosticMessage;
         }
 
         if (request.AllowFallback && request.FallbackProfile is not null)
         {
             _logger.LogWarning("Активный профиль Zapret2 не восстановился. Используется разрешённый fallback.");
-            await _processHost.StopAsync(ct).ConfigureAwait(false);
+            var fallbackStop = await _processHost.StopAsync(ct).ConfigureAwait(false);
+            if (!fallbackStop.Success)
+                return FailRepair($"Fallback не может быть запущен: {fallbackStop.Message}");
+
             var fallback = await _processHost.StartAsync(request.FallbackProfile, ct).ConfigureAwait(false);
             if (fallback.Success)
             {
                 var snapshot = await checkAfterRestart(ct).ConfigureAwait(false);
                 if (snapshot.Status is ProtectionStatus.Healthy or ProtectionStatus.Degraded)
                     return new(true, "Zapret2 восстановлен с резервным профилем.", fallback.ProcessId);
+
+                failureMessage = string.IsNullOrWhiteSpace(snapshot.DiagnosticMessage)
+                    ? "Проверка резервного профиля после запуска не пройдена."
+                    : snapshot.DiagnosticMessage;
+            }
+            else
+            {
+                failureMessage = $"Резервный профиль не запустился: {fallback.Message}";
             }
         }
 
-        var message = start.Success
-            ? "Проверка после восстановления не пройдена."
-            : start.Message;
+        return FailRepair(failureMessage);
+    }
+
+    private Zapret2OperationResult FailRepair(string message)
+    {
         _current = _current with
         {
             Status = ProtectionStatus.Error,
             DiagnosticMessage = message,
             CheckedAt = DateTimeOffset.Now
         };
-        return new(false, message);
+
+        return new Zapret2OperationResult(false, message);
     }
 
     private static IReadOnlyList<Zapret2ComponentCheck> CreateChecks(Zapret2HealthInput input)
