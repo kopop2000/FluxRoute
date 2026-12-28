@@ -934,7 +934,7 @@ public partial class MainViewModel : ObservableObject
     {
         // В простом режиме доступны только Главная и Настройки.
         // Если пользователь был на расширенной вкладке, возвращаем его на главный экран.
-        if (value && SelectedTabIndex is > 0 and not 7)
+        if (value && SelectedTabIndex is > 0 and not 8)
             SelectedTabIndex = 0;
 
         SaveSettings();
@@ -2072,7 +2072,7 @@ public partial class MainViewModel : ObservableObject
     private void SelectTab(string index)
     {
         var selectedIndex = int.Parse(index);
-        if (SimpleMode && selectedIndex is > 0 and not 7)
+        if (SimpleMode && selectedIndex is > 0 and not 8)
             return;
 
         if (SelectedTabIndex == 3

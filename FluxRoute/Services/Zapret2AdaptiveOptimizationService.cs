@@ -73,6 +73,18 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
     {
         ArgumentNullException.ThrowIfNull(recipe);
         await _probeRunner.ValidateEnvironmentAsync(cancellationToken).ConfigureAwait(false);
+        if (recipe.NeedsTimestamps)
+        {
+            var timestampsEnabled = await _probeRunner
+                .AreTcpTimestampsEnabledAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (!timestampsEnabled)
+            {
+                throw new InvalidOperationException(
+                    "Этот профиль требует TCP timestamps, но сейчас Windows не разрешает их использование. Параметры системы не менялись.");
+            }
+        }
+
         var interfaceIndex = await _probeRunner
             .ResolveActiveInterfaceIndexAsync(cancellationToken)
             .ConfigureAwait(false);

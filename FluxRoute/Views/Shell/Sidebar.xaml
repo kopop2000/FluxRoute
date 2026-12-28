@@ -109,7 +109,7 @@
                 <Button Style="{StaticResource AdvancedNavBtn}" Command="{Binding SelectTabCommand}" CommandParameter="6" ToolTip="Логи">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE9F9;"/><TextBlock Style="{StaticResource SidebarLabel}" Text="Логи"/></StackPanel>
                 </Button>
-                <Button Style="{StaticResource AdaptiveNavBtn}" Command="{Binding SelectTabCommand}" CommandParameter="7" ToolTip="YouTube Adaptive Lab">
+                <Button Style="{StaticResource AdvancedNavBtn}" Command="{Binding SelectTabCommand}" CommandParameter="7" ToolTip="YouTube Adaptive Lab">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE9A6;"/><TextBlock Style="{StaticResource SidebarLabel}" Text="YouTube Lab"/></StackPanel>
                 </Button>
             </StackPanel>

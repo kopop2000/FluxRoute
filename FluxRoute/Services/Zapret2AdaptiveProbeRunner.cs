@@ -285,17 +285,51 @@ throw 'Параметр TCP timestamps недоступен.'
                     cancellationToken).ConfigureAwait(false);
 
                 failureStage = "Winws2Startup";
-                engineProcess = StartEngine(bundle, probeArguments, out stdoutTask, out stderrTask);
-                await Task.Delay(TimeSpan.FromMilliseconds(850), cancellationToken).ConfigureAwait(false);
-
-                if (engineProcess.HasExited)
+                for (var attempt = 1; attempt <= 3; attempt++)
                 {
+                    var startedProcess = StartEngine(
+                        bundle,
+                        probeArguments,
+                        out stdoutTask,
+                        out stderrTask);
+                    engineProcess = startedProcess;
+                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+
+                    if (!startedProcess.HasExited)
+                        break;
+
+                    var exitCode = startedProcess.ExitCode;
                     var startupOutput = await CollectEngineOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
-                    await File.WriteAllTextAsync(engineLogPath, startupOutput, cancellationToken).ConfigureAwait(false);
+                    await File.AppendAllTextAsync(
+                        engineLogPath,
+                        $"===== winws2 startup attempt {attempt}/3; exit={exitCode} ====={Environment.NewLine}{startupOutput}{Environment.NewLine}",
+                        new UTF8Encoding(false),
+                        CancellationToken.None).ConfigureAwait(false);
+
+                    startedProcess.Dispose();
+                    engineProcess = null;
+
+                    // Igareck records this rare Cygwin DLL initialization error and retries;
+                    // any other early exit is reported immediately.
+                    if (exitCode != unchecked((int)0xC0000142) || attempt == 3)
+                    {
+                        return metrics.Build() with
+                        {
+                            FailureStage = "Winws2Startup",
+                            FailureReason = $"winws2 завершился при запуске (код {exitCode}, попытка {attempt}/3). Лог: {engineLogPath}. {LimitText(startupOutput, 1000)}"
+                        };
+                    }
+
+                    await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                if (engineProcess is null)
+                {
                     return metrics.Build() with
                     {
                         FailureStage = "Winws2Startup",
-                        FailureReason = $"winws2 завершился сразу после запуска (exit code {engineProcess.ExitCode}). Лог: {engineLogPath}. {LimitText(startupOutput, 1000)}"
+                        FailureReason = $"Не удалось запустить winws2 после трёх попыток. Лог: {engineLogPath}."
                     };
                 }
             }
@@ -434,7 +468,11 @@ throw 'Параметр TCP timestamps недоступен.'
                 try
                 {
                     var output = await CollectEngineOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
-                    await File.WriteAllTextAsync(engineLogPath, output, CancellationToken.None).ConfigureAwait(false);
+                    await File.AppendAllTextAsync(
+                        engineLogPath,
+                        output,
+                        new UTF8Encoding(false),
+                        CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
@@ -1038,7 +1076,7 @@ throw 'Параметр TCP timestamps недоступен.'
 
     private static void EnsureNoCompetingEngine()
     {
-        foreach (var name in new[] { "winws2", "winws", "nfqws2", "nfqws" })
+        foreach (var name in new[] { "winws2", "winws", "nfqws2", "nfqws", "goodbyedpi" })
         {
             var processes = Process.GetProcessesByName(name);
             try
@@ -1085,10 +1123,13 @@ throw 'Параметр TCP timestamps недоступен.'
             }
 
             var binaryDirectory = Path.GetDirectoryName(executable)!;
-            var windivertDll = File.Exists(Path.Combine(binaryDirectory, "WinDivert.dll"))
-                || File.Exists(Path.Combine(binaryDirectory, "WinDivert64.dll"));
-            var windivertDriver = File.Exists(Path.Combine(binaryDirectory, "WinDivert64.sys"))
-                || File.Exists(Path.Combine(binaryDirectory, "WinDivert.sys"));
+            var dependencyDirectories = new[] { binaryDirectory, root };
+            var windivertDll = dependencyDirectories.Any(directory =>
+                File.Exists(Path.Combine(directory, "WinDivert.dll"))
+                || File.Exists(Path.Combine(directory, "WinDivert64.dll")));
+            var windivertDriver = dependencyDirectories.Any(directory =>
+                File.Exists(Path.Combine(directory, "WinDivert64.sys"))
+                || File.Exists(Path.Combine(directory, "WinDivert.sys")));
 
             if (!windivertDll || !windivertDriver)
                 throw new FileNotFoundException(
