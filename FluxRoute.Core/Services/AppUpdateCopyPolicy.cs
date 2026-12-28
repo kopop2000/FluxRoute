@@ -3,11 +3,10 @@ namespace FluxRoute.Core.Services;
 /// <summary>
 /// Правила копирования файлов при обновлении FluxRoute (десктоп-приложения).
 ///
-/// Каталоги <c>engine/</c> (Flowseal/Zapret1), <c>engine2/</c> (Zapret2) и <c>mods/</c>
-/// сохраняются при обновлении: перезапись WinDivert DLL/SYS у загруженного драйвера небезопасна.
-/// На старой установке, где <c>engine2/</c> ещё отсутствует, обновлятор устанавливает pinned
-/// комплект Zapret2 один раз. После установки комплект остаётся неизменным при обновлении приложения. Правила используют portable-обновление
-/// (robocopy в BAT), и installer (installer/FluxRoute.iss), поэтому поведение обязано совпадать.
+/// Каталоги <c>engine/</c> (Flowseal/Zapret1), возможный legacy <c>engine2/</c> и <c>mods/</c>
+/// сохраняются при portable-обновлении: WinDivert DLL/SYS нельзя перезаписывать, пока драйвер загружен.
+/// Штатный комплект Zapret2 устанавливается отдельно в <c>%LocalAppData%\FluxRoute\engine2</c>
+/// через <see cref="Zapret2EngineInstaller"/> и не входит в каталог приложения.
 /// </summary>
 public static class AppUpdateCopyPolicy
 {
