@@ -17,7 +17,7 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
     private readonly Dictionary<int, OwnedProcessIdentity> _ownedProcesses = [];
     private readonly object _ownershipGate = new();
     private readonly SemaphoreSlim _operationGate = new(1, 1);
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public Zapret2ProcessHost(ILogger<Zapret2ProcessHost> logger)
         : this(logger, Process.GetProcessesByName)
@@ -49,6 +49,15 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 
     public Zapret2ProcessSnapshot Snapshot()
     {
+        if (_disposed)
+        {
+            return new Zapret2ProcessSnapshot(
+                false,
+                Array.Empty<int>(),
+                "Служба управления winws2 уже завершена.",
+                IsKnown: false);
+        }
+
         Process[]? processes = null;
         try
         {
@@ -110,6 +119,9 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 
                     lock (_ownershipGate)
                     {
+                        if (_disposed)
+                            continue;
+
                         if (_ownedProcesses.TryGetValue(processId, out var current)
                             && !current.ProcessHandle.HasExited)
                         {
@@ -215,6 +227,8 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
         {
             await _operationGate.WaitAsync(ct).ConfigureAwait(false);
             gateAcquired = true;
+            if (_disposed)
+                return new(false, "Служба управления winws2 уже завершена.");
 
             var snapshot = Snapshot();
             if (!snapshot.IsKnown)
@@ -317,6 +331,8 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
         {
             await _operationGate.WaitAsync(ct).ConfigureAwait(false);
             gateAcquired = true;
+            if (_disposed)
+                return new(false, "Служба управления winws2 уже завершена.");
 
             // First take a fresh snapshot so a process left behind by a previous
             // FluxRoute instance can be adopted by exact engine path before we capture
@@ -510,19 +526,28 @@ public sealed class Zapret2ProcessHost : IZapret2ProcessHost, IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-
-        _disposed = true;
-        lock (_ownershipGate)
+        // Wait for an in-flight Start/Stop before closing the retained process handles.
+        // Do not dispose SemaphoreSlim itself: callers that were already queued must be
+        // able to acquire it, observe _disposed, and return without throwing in finally.
+        _operationGate.Wait();
+        try
         {
-            foreach (var identity in _ownedProcesses.Values)
-                identity.ProcessHandle.Dispose();
+            if (_disposed)
+                return;
 
-            _ownedProcesses.Clear();
+            _disposed = true;
+            lock (_ownershipGate)
+            {
+                foreach (var identity in _ownedProcesses.Values)
+                    identity.ProcessHandle.Dispose();
+
+                _ownedProcesses.Clear();
+            }
         }
-
-        _operationGate.Dispose();
+        finally
+        {
+            _operationGate.Release();
+        }
     }
 
     private sealed record OwnedProcessIdentity(
