@@ -1593,7 +1593,8 @@ public partial class MainViewModel : ObservableObject
         IZapret2StatusService? zapret2StatusService = null,
         IZapret2DiagnosticsService? zapret2DiagnosticsService = null,
         IZapret2RecoveryService? zapret2RecoveryService = null,
-        IWinDivertStateInspector winDivertStateInspector = null!)
+        IWinDivertStateInspector winDivertStateInspector = null!,
+        IYoutubePlaybackTelemetryStore? youtubePlaybackTelemetryStore = null)
     {
         // ═══ Ревью 3: обе зависимости обязательны и приходят из DI (см. App.ConfigureApplicationServices). ═══
         _winDivertInspector = winDivertStateInspector;
@@ -1621,6 +1622,7 @@ public partial class MainViewModel : ObservableObject
         _zapret2StatusService = zapret2StatusService;
         _zapret2DiagnosticsService = zapret2DiagnosticsService;
         _zapret2RecoveryService = zapret2RecoveryService;
+        InitializeYoutubeTelemetry(youtubePlaybackTelemetryStore);
 
         if (_antivirusExclusion is not null)
             _ = InitializeAntivirusExclusionAsync();
@@ -2579,5 +2581,6 @@ public partial class MainViewModel : ObservableObject
         _hideWindowsCts?.Cancel();
         _hideWindowsCts?.Dispose();
         DisposeZapret2Status();
+        DisposeYoutubeTelemetry();
     }
 }

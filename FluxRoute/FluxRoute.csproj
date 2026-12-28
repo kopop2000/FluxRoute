@@ -16,6 +16,10 @@
 		<Content Include="engine\**\*">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
+		<Content Include="ChromeExtension\**\*">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
 	</ItemGroup>
 
 	<ItemGroup>
@@ -49,5 +53,24 @@
 		<ProjectReference Include="..\FluxRoute.AI\FluxRoute.AI.csproj" />
 		<ProjectReference Include="..\FluxRoute.Core\FluxRoute.Core.csproj" />
 		<ProjectReference Include="..\FluxRoute.Updater\FluxRoute.Updater.csproj" />
+		<ProjectReference Include="..\FluxRoute.ChromeNativeHost\FluxRoute.ChromeNativeHost.csproj">
+			<ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+		</ProjectReference>
 	</ItemGroup>
+
+	<Target Name="CopyChromeNativeHostBuildOutput" AfterTargets="Build">
+		<ItemGroup>
+			<ChromeNativeHostFiles Include="..\FluxRoute.ChromeNativeHost\bin\$(Configuration)\net10.0-windows\*.*" />
+		</ItemGroup>
+		<MakeDir Directories="$(OutDir)chrome-native-host" />
+		<Copy SourceFiles="@(ChromeNativeHostFiles)"
+			  DestinationFolder="$(OutDir)chrome-native-host"
+			  SkipUnchangedFiles="true" />
+	</Target>
+
+	<Target Name="PublishChromeNativeHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+		<MSBuild Projects="..\FluxRoute.ChromeNativeHost\FluxRoute.ChromeNativeHost.csproj"
+				 Targets="Publish"
+				 Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=true;PublishSingleFile=true;PublishTrimmed=false;PublishDir=$(PublishDir)chrome-native-host\" />
+	</Target>
 </Project>

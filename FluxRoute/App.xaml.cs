@@ -717,6 +717,8 @@ public partial class App : Application
             new NetworkChangeWatcher(sp.GetRequiredService<NetworkFingerprintProvider>()));
         services.AddSingleton<INetworkTrafficCounterSource, NetworkInterfaceTrafficCounterSource>();
         services.AddSingleton<INetworkTrafficMonitor, NetworkTrafficMonitor>();
+        services.AddSingleton<IYoutubePlaybackTelemetryStore, YoutubePlaybackTelemetryStore>();
+        services.AddHostedService<ChromeTelemetryPipeService>();
 
         services.AddSingleton<IZapret2ProcessHost, Zapret2ProcessHost>();        services.AddSingleton<IZapret2DiagnosticsService, Zapret2DiagnosticsService>();
         services.AddSingleton<IZapret2StatusService, Zapret2StatusService>();
@@ -750,7 +752,9 @@ public partial class App : Application
             var zapret2Status = sp.GetRequiredService<IZapret2StatusService>();
             var zapret2Diagnostics = sp.GetRequiredService<IZapret2DiagnosticsService>();
             var zapret2Recovery = sp.GetRequiredService<IZapret2RecoveryService>();
-            var winDivertStateInspector = sp.GetRequiredService<IWinDivertStateInspector>();            var modsViewModel = sp.GetRequiredService<ModsViewModel>();
+            var winDivertStateInspector = sp.GetRequiredService<IWinDivertStateInspector>();
+            var youtubeTelemetry = sp.GetRequiredService<IYoutubePlaybackTelemetryStore>();
+            var modsViewModel = sp.GetRequiredService<ModsViewModel>();
             var doh = sp.GetRequiredService<DohViewModel>();
 
             return new MainViewModel(
@@ -775,7 +779,8 @@ public partial class App : Application
                 zapret2Status,
                 zapret2Diagnostics,
                 zapret2Recovery,
-                winDivertStateInspector);
+                winDivertStateInspector,
+                youtubeTelemetry);
         });
         services.AddSingleton<ITrayPopupService, TrayPopupService>();
         services.AddSingleton<TrayIconService>();

@@ -292,6 +292,15 @@
                     <Run Text="Время работы: " />
                     <Run Text="{Binding UptimeText}" Foreground="#8997AD" FontWeight="SemiBold" />
                 </TextBlock>
+                <TextBlock Text="{Binding YouTubeTelemetrySummary}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="0,6,0,0"
+                           MaxWidth="520"
+                           FontFamily="Segoe UI"
+                           FontSize="9.5"
+                           Foreground="#66758E" />
             </StackPanel>
         </StackPanel>
 
