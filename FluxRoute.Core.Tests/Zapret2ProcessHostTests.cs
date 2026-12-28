@@ -103,9 +103,8 @@ public sealed class Zapret2ProcessHostTests
                 "-Command",
                 "Start-Sleep -Seconds 30"
             }
-        });
+        }) ?? throw new InvalidOperationException("Не удалось запустить тестовый процесс PowerShell.");
 
-        Assert.NotNull(child);
         Assert.False(child.WaitForExit(1000), "Тестовый процесс PowerShell завершился до проверки владения.");
         var childId = child.Id;
         var childPath = ProcessPathResolver.Resolve(childId);
