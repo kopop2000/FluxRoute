@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
@@ -396,7 +397,7 @@ public partial class MainViewModel
     private async Task ApplyYouTubeLabBestAsync()
     {
         var recipe = _youtubeLabLastSuccessfulRun?.BestCandidate?.Recipe;
-        if (recipe is null || _youtubeLabStatusService is null || _zapret2StatusService is null)
+        if (recipe is null || _zapret2StatusService is null)
             return;
 
         // CanExecute is only a UI convenience. Re-check the active experiment inside the

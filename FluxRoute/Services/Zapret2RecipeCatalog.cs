@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluxRoute.Core.Models;
@@ -185,6 +186,6 @@ public sealed class Zapret2RecipeCatalog
         public bool NeedsTimestamps { get; init; }
         public bool StockTlsPattern { get; init; }
         public bool PrefixOnly { get; init; }
-        public string? RecipeSHA256 { get; init; }
+        public string? RecipeSha256 { get; init; }
     }
 }

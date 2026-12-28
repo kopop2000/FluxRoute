@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
@@ -432,10 +433,17 @@ throw 'Параметр TCP timestamps недоступен.'
                     continue;
                 }
 
+                if (segment.StatusCode is not { } segmentStatus)
+                {
+                    lastVideoFailureStage = "GooglevideoSegment";
+                    lastVideoFailure = "Googlevideo returned a successful result without an HTTP status code.";
+                    continue;
+                }
+
                 metrics.SetVideoResult(
                     videoId,
                     player.Height,
-                    segment.StatusCode,
+                    segmentStatus,
                     segment.Bytes,
                     segment.DurationMilliseconds,
                     segment.Protocol);
@@ -715,7 +723,7 @@ throw 'Параметр TCP timestamps недоступен.'
         arguments.Add("--lua-init=@" + guardPath);
     }
 
-    private static async Task RunPreflightAsync(
+    private async Task RunPreflightAsync(
         EngineBundle bundle,
         IReadOnlyList<string> probeArguments,
         string logPath,
@@ -1065,7 +1073,8 @@ throw 'Параметр TCP timestamps недоступен.'
         try
         {
             using var ping = new Ping();
-            var reply = await ping.SendPingAsync("www.youtube.com", TimeSpan.FromMilliseconds(1500), cancellationToken)
+            var reply = await ping.SendPingAsync("www.youtube.com", 1500)
+                .WaitAsync(cancellationToken)
                 .ConfigureAwait(false);
             return reply.Status == IPStatus.Success ? reply.RoundtripTime : null;
         }
@@ -1189,9 +1198,10 @@ throw 'Параметр TCP timestamps недоступен.'
     {
         lock (_bundleGate)
         {
+            var cached = _cachedBundle;
             if (!forceRefresh
-                && _cachedBundle is { } cached
-                && Directory.Exists(cached.Root)
+                && cached is not null
+                && Directory.Exists(cached.RootDirectory)
                 && File.Exists(cached.ExecutablePath))
             {
                 return cached;
