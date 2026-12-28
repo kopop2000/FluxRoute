@@ -1,0 +1,105 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using FluxRoute.Core.Models;
+using FluxRoute.Core.Services;
+using Microsoft.Extensions.Logging;
+using Moq;
+
+namespace FluxRoute.Core.Tests;
+
+public sealed class Zapret2ProcessHostTests
+{
+    [Fact]
+    public void Snapshot_ReturnsKnownStoppedState_WhenNoProcessExists()
+    {
+        var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            _ => Array.Empty<Process>());
+
+        var snapshot = host.Snapshot();
+
+        Assert.True(snapshot.IsKnown);
+        Assert.False(snapshot.IsRunning);
+        Assert.Empty(snapshot.ProcessIds);
+    }
+
+    [Fact]
+    public void Snapshot_ReturnsRunningState_WhenProcessIsEnumerated()
+    {
+        using var currentProcess = Process.GetCurrentProcess();
+        var expectedProcessId = currentProcess.Id;
+        var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            _ => [Process.GetCurrentProcess()]);
+
+        var snapshot = host.Snapshot();
+
+        Assert.True(snapshot.IsKnown);
+        Assert.True(snapshot.IsRunning);
+        Assert.Contains(expectedProcessId, snapshot.ProcessIds);
+    }
+
+    [Fact]
+    public void Snapshot_ReturnsUnknownState_WhenWindowsProcessEnumerationFails()
+    {
+        var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            _ => throw new Win32Exception("Access denied"));
+
+        var snapshot = host.Snapshot();
+
+        Assert.False(snapshot.IsKnown);
+        Assert.False(snapshot.IsRunning);
+        Assert.Empty(snapshot.ProcessIds);
+        Assert.Contains("Невозможно безопасно проверить", snapshot.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StartAsync_RefusesToLaunch_WhenProcessStateIsUnknown()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var executable = Path.Combine(sandbox.Path, "winws2.exe");
+        await File.WriteAllTextAsync(executable, "not an executable");
+
+        var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            _ => throw new Win32Exception("Access denied"));
+
+        var result = await host.StartAsync(new Zapret2StartRequest(
+            executable,
+            sandbox.Path,
+            Array.Empty<string>(),
+            "test"));
+
+        Assert.False(result.Success);
+        Assert.Contains("Невозможно безопасно проверить", result.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class TemporaryDirectory : IDisposable
+    {
+        public TemporaryDirectory()
+        {
+            Path = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "FluxRoute-Zapret2ProcessHostTests-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            try
+            {
+                if (Directory.Exists(Path))
+                    Directory.Delete(Path, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+}
