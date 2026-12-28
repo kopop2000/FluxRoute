@@ -86,6 +86,30 @@ public sealed class Zapret2RecoveryService : IZapret2RecoveryService
     private Zapret2OperationResult Fail(string message)
     {
         _statusService.PublishOperationStatus(ProtectionStatus.Error, message);
+
+        try
+        {
+            var snapshot = _processHost.Snapshot();
+            if (snapshot is not null)
+                _statusService.PublishProcessSnapshot(snapshot);
+            else
+                _statusService.PublishProcessSnapshot(new Zapret2ProcessSnapshot(
+                    false,
+                    Array.Empty<int>(),
+                    "Не удалось получить снимок процессов winws2.",
+                    IsKnown: false));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception,
+                "Не удалось обновить состояние winws2 после неудачного восстановления.");
+            _statusService.PublishProcessSnapshot(new Zapret2ProcessSnapshot(
+                false,
+                Array.Empty<int>(),
+                "Не удалось безопасно проверить процессы winws2.",
+                IsKnown: false));
+        }
+
         return new(false, message);
     }
 }
