@@ -132,7 +132,7 @@ public partial class MainViewModel
             return;
 
         var snapshot = _zapret2StatusService.Current;
-        if (!snapshot.Winws2Running && !IsZapret2Selected)
+        if (!snapshot.Winws2Running && snapshot.Winws2StateKnown && !IsZapret2Selected)
             return;
 
         try
