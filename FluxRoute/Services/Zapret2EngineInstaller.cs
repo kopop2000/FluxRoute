@@ -17,11 +17,11 @@ public sealed record Zapret2EngineInstallResult(
     string Message);
 
 /// <summary>
-/// Downloads one pinned official bol-van Windows bundle, verifies its complete archive hash,
-/// safely extracts only zapret-winws, then atomically installs it into the current user's data.
-/// No Flowseal/Zapret1 files are read, replaced or moved.
+/// Скачивает закреплённый Windows-комплект Bol-Van, проверяет SHA-256 архива,
+/// безопасно извлекает только zapret-winws и атомарно устанавливает его в данные пользователя.
+/// Файлы Flowseal/Zapret1 не читаются, не заменяются и не перемещаются.
 /// </summary>
-public sealed class Zapret2EngineInstaller
+public sealed class Zapret2EngineInstaller : IDisposable
 {
     private const string Repository = "bol-van/zapret-win-bundle";
     private const string Commit = "6eb463a6758fb48cd101bc55dfd057e6e9d98af1";
@@ -33,6 +33,15 @@ public sealed class Zapret2EngineInstaller
     private const long ExpectedArchiveBytes = 19_522_338;
     private const long MaximumExtractedBytes = 256L * 1024 * 1024;
     private const int MaximumArchiveEntries = 20_000;
+    internal static readonly string[] RequiredRuntimeFiles =
+    [
+        "winws2.exe",
+        "cygwin1.dll",
+        "WinDivert.dll",
+        "WinDivert64.sys",
+        "lua/zapret-lib.lua",
+        "lua/zapret-antidpi.lua"
+    ];
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<Zapret2EngineInstaller> _logger;
@@ -63,9 +72,8 @@ public sealed class Zapret2EngineInstaller
             if (!Environment.Is64BitOperatingSystem || !Environment.Is64BitProcess)
                 throw new PlatformNotSupportedException("Для этого комплекта требуется 64-разрядная Windows и 64-разрядный процесс FluxRoute.");
 
-            // Install the pinned bundle into the per-user location even when an older,
-            // merely compatible app-local bundle exists. The locator prefers this pinned path;
-            // the legacy directory remains untouched as a fallback/rollback option.
+            // Всегда устанавливаем закреплённую версию в пользовательский каталог.
+            // Совместимые старые папки приложения остаются нетронутыми как запасной вариант.
             var targetDirectory = InstallDirectory;
             if (Zapret2EngineLocator.IsCompatibleEngineDirectory(targetDirectory)
                 && IsPinnedInstall(targetDirectory))
@@ -141,7 +149,8 @@ public sealed class Zapret2EngineInstaller
                     archiveSha256 = ExpectedSha256,
                     archiveBytes = ExpectedArchiveBytes,
                     installedAtUtc = DateTimeOffset.UtcNow,
-                    engineDirectory = targetDirectory
+                    engineDirectory = targetDirectory,
+                    runtimeFiles = ComputeRuntimeFileHashes(stagingDirectory)
                 };
                 await File.WriteAllTextAsync(
                     Path.Combine(stagingDirectory, "fluxroute-zapret2-bundle.json"),
@@ -154,7 +163,7 @@ public sealed class Zapret2EngineInstaller
                 var hadPreviousDirectory = Directory.Exists(targetDirectory);
                 if (hadPreviousDirectory)
                 {
-                    // Preserve a manually installed or customised engine instead of deleting it.
+                    // Сохраняем предыдущий или настроенный вручную комплект как резервную копию.
                     Directory.Move(targetDirectory, backupDirectory);
                     _logger.LogWarning(
                         "Старая папка Zapret2 сохранена как резервная копия: {BackupDirectory}",
@@ -289,7 +298,7 @@ public sealed class Zapret2EngineInstaller
             Convert.FromHexString(ExpectedSha256));
     }
 
-    private static bool IsPinnedInstall(string engineDirectory)
+    internal static bool IsPinnedInstall(string engineDirectory)
     {
         var manifestPath = Path.Combine(engineDirectory, "fluxroute-zapret2-bundle.json");
         if (!File.Exists(manifestPath))
@@ -299,16 +308,88 @@ public sealed class Zapret2EngineInstaller
         {
             using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
             var root = document.RootElement;
-            return root.TryGetProperty("commit", out var commit)
-                && string.Equals(commit.GetString(), Commit, StringComparison.Ordinal)
-                && root.TryGetProperty("archiveSha256", out var hash)
-                && string.Equals(hash.GetString(), ExpectedSha256, StringComparison.OrdinalIgnoreCase);
+            if (!root.TryGetProperty("schema", out var schema)
+                || !string.Equals(schema.GetString(), "fluxroute.zapret2.bundle.v1", StringComparison.Ordinal)
+                || !root.TryGetProperty("repository", out var repository)
+                || !string.Equals(repository.GetString(), Repository, StringComparison.Ordinal)
+                || !root.TryGetProperty("commit", out var commit)
+                || !string.Equals(commit.GetString(), Commit, StringComparison.Ordinal)
+                || !root.TryGetProperty("archiveUrl", out var archiveUrl)
+                || !string.Equals(archiveUrl.GetString(), ArchiveUrl, StringComparison.Ordinal)
+                || !root.TryGetProperty("archiveSha256", out var archiveHash)
+                || !string.Equals(archiveHash.GetString(), ExpectedSha256, StringComparison.OrdinalIgnoreCase)
+                || !root.TryGetProperty("archiveBytes", out var archiveBytes)
+                || !archiveBytes.TryGetInt64(out var archiveSize)
+                || archiveSize != ExpectedArchiveBytes
+                || !root.TryGetProperty("runtimeFiles", out var runtimeFiles)
+                || runtimeFiles.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            foreach (var relativePath in RequiredRuntimeFiles)
+            {
+                if (!runtimeFiles.TryGetProperty(relativePath, out var storedHash)
+                    || storedHash.ValueKind != JsonValueKind.String)
+                {
+                    return false;
+                }
+
+                var expectedHash = storedHash.GetString();
+                if (!IsSha256Hex(expectedHash))
+                    return false;
+
+                var filePath = Path.Combine(
+                    engineDirectory,
+                    relativePath.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(filePath)
+                    || (File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return false;
+                }
+
+                var actualHash = ComputeFileSha256(filePath);
+                if (!CryptographicOperations.FixedTimeEquals(
+                    Convert.FromHexString(expectedHash!),
+                    Convert.FromHexString(actualHash)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (
+            exception is IOException
+                or UnauthorizedAccessException
+                or JsonException
+                or FormatException
+                or ArgumentException)
         {
             return false;
         }
     }
+
+    private static Dictionary<string, string> ComputeRuntimeFileHashes(string engineDirectory) =>
+        RequiredRuntimeFiles.ToDictionary(
+            relativePath => relativePath,
+            relativePath => ComputeFileSha256(Path.Combine(
+                engineDirectory,
+                relativePath.Replace('/', Path.DirectorySeparatorChar))),
+            StringComparer.Ordinal);
+
+    private static string ComputeFileSha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    private static bool IsSha256Hex(string? value) =>
+        value is { Length: 64 }
+        && value.All(character =>
+            character is >= '0' and <= '9'
+            or >= 'a' and <= 'f'
+            or >= 'A' and <= 'F');
 
     internal static void ExtractEngineDirectory(
         string archivePath,
@@ -390,8 +471,8 @@ public sealed class Zapret2EngineInstaller
                 fileBytesWritten += bytesRead;
                 extractedBytes += bytesRead;
 
-                // Do not trust the uncompressed length recorded in the ZIP central directory.
-                // Enforce limits against the actual decompressed stream before writing each chunk.
+                // Не доверяем распакованному размеру, записанному в центральном каталоге ZIP.
+                // Проверяем фактический объём распакованных данных до записи каждого блока.
                 if (fileBytesWritten > entry.Length || extractedBytes > MaximumExtractedBytes)
                     throw new InvalidDataException("Фактический распакованный размер ZIP превышает заявленный или разрешённый предел.");
 
@@ -417,6 +498,11 @@ public sealed class Zapret2EngineInstaller
             foreach (var process in processes)
                 process.Dispose();
         }
+    }
+
+    public void Dispose()
+    {
+        _installGate.Dispose();
     }
 
     private static void TryDeleteFile(string path)
