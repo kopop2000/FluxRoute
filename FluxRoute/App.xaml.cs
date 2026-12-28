@@ -724,7 +724,8 @@ public partial class App : Application
         services.AddSingleton<IZapret2AdaptiveOptimizationService, Zapret2AdaptiveOptimizationService>();
         services.AddHostedService<ChromeTelemetryPipeService>();
 
-        services.AddSingleton<IZapret2ProcessHost, Zapret2ProcessHost>();        services.AddSingleton<IZapret2DiagnosticsService, Zapret2DiagnosticsService>();
+        services.AddSingleton<IZapret2ProcessHost, Zapret2ProcessHost>();
+        services.AddSingleton<IZapret2DiagnosticsService, Zapret2DiagnosticsService>();
         services.AddSingleton<IZapret2StatusService, Zapret2StatusService>();
         services.AddSingleton<IZapret2RecoveryService, Zapret2RecoveryService>();
         // ═══ v1.7.2: состояние службы драйвера WinDivert для разбора мгновенного выхода winws (issue #100) ═══
