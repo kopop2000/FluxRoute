@@ -1097,11 +1097,12 @@ throw 'Параметр TCP timestamps недоступен.'
     private static EngineBundle FindBundle()
     {
         var baseDirectory = AppContext.BaseDirectory;
+        // Do not fall back to engine/ directly: that directory belongs to Flowseal/Zapret1
+        // in existing installs and may contain a stale or mismatched winws2 bundle.
         var roots = new[]
         {
             Path.Combine(baseDirectory, "engine2"),
-            Path.Combine(baseDirectory, "engine", "zapret2"),
-            Path.Combine(baseDirectory, "engine")
+            Path.Combine(baseDirectory, "engine", "zapret2")
         };
 
         foreach (var root in roots)
@@ -1144,7 +1145,7 @@ throw 'Параметр TCP timestamps недоступен.'
         }
 
         throw new FileNotFoundException(
-            "Не найден совместимый комплект Zapret2. Ожидается winws2.exe, lua/zapret-lib.lua, lua/zapret-antidpi.lua и WinDivert DLL/SYS в engine2, engine/zapret2 или engine.");
+            "Не найден совместимый комплект Zapret2. Ожидается отдельный совместимый комплект winws2.exe, lua/zapret-lib.lua, lua/zapret-antidpi.lua и WinDivert DLL/SYS в engine2 или engine/zapret2.");
     }
 
     private static string LimitText(string? value, int maximumLength)
