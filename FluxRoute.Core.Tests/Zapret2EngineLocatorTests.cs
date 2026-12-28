@@ -5,7 +5,7 @@ namespace FluxRoute.Core.Tests;
 public sealed class Zapret2EngineLocatorTests
 {
     [Fact]
-    public void FindsValidUserLocalEngine_WithoutTouchingLegacyFlowsealDirectory()
+    public void FindsAppLocalZapret2Bundle_WithoutTouchingLegacyFlowsealDirectory()
     {
         using var sandbox = new TemporaryDirectory();
         var applicationDirectory = Path.Combine(sandbox.Path, "application");
@@ -15,12 +15,26 @@ public sealed class Zapret2EngineLocatorTests
         // An old Flowseal directory must not be accepted, even when it contains similarly named files.
         File.WriteAllText(Path.Combine(applicationDirectory, "engine", "bin", "winws2.exe"), "not-zapret2");
 
-        var expectedEngine = Zapret2EngineLocator.GetInstallDirectory(localAppData);
+        var expectedEngine = Path.Combine(applicationDirectory, "engine", "zapret2");
         CreateValidEngine(expectedEngine);
 
         var selected = Zapret2EngineLocator.FindEngineDirectory(applicationDirectory, localAppData);
 
         Assert.Equal(expectedEngine, selected);
+    }
+
+    [Fact]
+    public void RejectsUnpinnedPerUserRuntime_WhenManifestWasRemoved()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var localAppData = Path.Combine(sandbox.Path, "local");
+        var userInstall = Zapret2EngineLocator.GetInstallDirectory(localAppData);
+        CreateValidEngine(userInstall);
+
+        Assert.False(Zapret2EngineLocator.IsCompatibleEngineDirectory(userInstall));
+        Assert.Null(Zapret2EngineLocator.FindEngineDirectory(
+            applicationBaseDirectory: Path.Combine(sandbox.Path, "application"),
+            localAppDataRoot: localAppData));
     }
 
     [Fact]
@@ -35,9 +49,14 @@ public sealed class Zapret2EngineLocatorTests
         CreateValidEngine(olderAppLocalBundle);
         CreateValidEngine(pinnedUserBundle);
 
+        var searchDirectories = Zapret2EngineLocator.GetSearchDirectories(applicationDirectory, localAppData);
+        Assert.Equal(pinnedUserBundle, searchDirectories[0]);
+
         var selected = Zapret2EngineLocator.FindEngineDirectory(applicationDirectory, localAppData);
 
-        Assert.Equal(pinnedUserBundle, selected);
+        // A per-user bundle without its pinned manifest is not trusted; the older app-local
+        // manual bundle is still a valid fallback and is never modified.
+        Assert.Equal(olderAppLocalBundle, selected);
     }
 
     [Fact]
