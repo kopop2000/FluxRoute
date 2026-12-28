@@ -828,6 +828,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                     .AppendLine("FluxRoute — итог автономного подбора YouTube / Zapret2")
                     .AppendLine($"Run ID: {runId}")
                     .AppendLine("Решение: оставить текущее соединение без дополнительной стратегии.")
+                    .AppendLine($"Тестовое видео: {bestCandidate.Metrics.VideoId ?? baseline.VideoId ?? "не определено"}")
+                    .AppendLine($"Разрешение проверенного потока: {bestCandidate.Metrics.SelectedVideoHeight?.ToString() ?? "не определено"}p")
                     .AppendLine($"Исходная скорость видеосегмента: {FormatRate(baseline.VideoSegmentBytesPerSecond)}")
                     .AppendLine($"Лучший рецепт #{bestCandidate.Recipe.Number}: {FormatRate(bestCandidate.Metrics.VideoSegmentBytesPerSecond)}")
                     .AppendLine($"Стабильность рецепта: {bestCandidate.Stability:P0}")
@@ -1426,6 +1428,7 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
         output.AppendLine($"Run ID: {runId}");
         output.AppendLine($"Дата: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
         output.AppendLine();
+        output.AppendLine($"Тестовое видео: {best.Metrics.VideoId ?? baseline.VideoId ?? "не определено"}");
         output.AppendLine($"Лучшая стратегия: #{best.Recipe.Number} — {best.Recipe.DisplayName}");
         output.AppendLine($"Оценка: {best.Score:0.00}/100");
         output.AppendLine($"Стабильность: {best.SuccessfulRepetitions}/{best.Repetitions} ({best.Stability:P0})");
