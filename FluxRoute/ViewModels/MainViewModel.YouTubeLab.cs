@@ -170,6 +170,16 @@ public partial class MainViewModel
         if (_youtubeLabEngineInstaller is null)
             return;
 
+        // CanExecute is a UI convenience; re-check the live service state inside the command
+        // so a delayed Dispatcher notification cannot start installation during a probe run.
+        if (_youtubeLabService?.Current.IsRunning == true)
+        {
+            _youtubeLabEngineInstallMessage = "Сначала дождитесь завершения автономного подбора.";
+            OnPropertyChanged(nameof(YouTubeLabEngineInstallProgressText));
+            Logs.Add("[YouTube Lab] Установка Zapret2 отклонена: автономный подбор ещё выполняется.");
+            return;
+        }
+
         using var installCancellation = new CancellationTokenSource();
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_youtubeLabEngineInstallSync)
