@@ -40,6 +40,20 @@ public sealed class Zapret2StatusTests
     }
 
     [Fact]
+    public async Task StatusService_PreservesUnknownProcessState()
+    {
+        var host = new Mock<IZapret2ProcessHost>();
+        var service = CreateService(host);
+
+        var snapshot = await service.CheckAsync(
+            HealthyInput() with { Winws2StateKnown = false },
+            "test profile");
+
+        Assert.False(snapshot.Winws2StateKnown);
+        Assert.Equal(ProtectionStatus.Error, snapshot.Status);
+    }
+
+    [Fact]
     public void Evaluator_UnknownProcessState_ReturnsError()
     {
         var status = ProtectionStatusEvaluator.Evaluate(HealthyInput() with
