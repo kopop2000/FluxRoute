@@ -114,9 +114,10 @@ public static class AppUpdateCopyPolicy
 
         var sourceEngine = EscapeBatchPath(Path.Combine(sourceRoot, "engine2"));
         var targetEngine = EscapeBatchPath(Path.Combine(targetRoot, "engine2"));
+        var targetExecutable = EscapeBatchPath(Path.Combine(targetEngine, "winws2.exe"));
         return string.Join(Environment.NewLine,
         [
-            $"if not exist \"{targetEngine}\" (",
+            $"if not exist \"{targetExecutable}\" (",
             $"    robocopy \"{sourceEngine}\" \"{targetEngine}\" /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP",
             "    if errorlevel 8 goto update_abort_zapret2_engine",
             ")"
