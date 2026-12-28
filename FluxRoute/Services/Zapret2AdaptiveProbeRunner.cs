@@ -493,45 +493,46 @@ throw 'Параметр TCP timestamps недоступен.'
             {
                 if (engineProcess is not null)
                 {
-                Exception? stopFailure = null;
-                try
-                {
-                    await StopEngineAsync(engineProcess).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (exception is not OutOfMemoryException)
-                {
-                    stopFailure = exception;
-                    _logger.LogError(exception,
-                        "Не удалось подтвердить остановку тестового winws2 для рецепта {RecipeNumber}. Дальнейшие пробы запрещены.",
-                        recipe?.Number);
-                }
+                    Exception? stopFailure = null;
+                    try
+                    {
+                        await StopEngineAsync(engineProcess).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        stopFailure = exception;
+                        _logger.LogError(exception,
+                            "Не удалось подтвердить остановку тестового winws2 для рецепта {RecipeNumber}. Дальнейшие пробы запрещены.",
+                            recipe?.Number);
+                    }
 
-                try
-                {
-                    var output = await CollectEngineOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
-                    await File.AppendAllTextAsync(
-                        engineLogPath,
-                        output,
-                        new UTF8Encoding(false),
-                        CancellationToken.None).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    _logger.LogWarning(exception, "Не удалось сохранить вывод winws2 для пробы {RecipeNumber}.",
-                        recipe?.Number);
-                }
-                finally
-                {
-                    engineProcess.Dispose();
-                }
+                    try
+                    {
+                        var output = await CollectEngineOutputAsync(stdoutTask, stderrTask).ConfigureAwait(false);
+                        await File.AppendAllTextAsync(
+                            engineLogPath,
+                            output,
+                            new UTF8Encoding(false),
+                            CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        _logger.LogWarning(exception,
+                            "Не удалось сохранить вывод winws2 для пробы {RecipeNumber}.",
+                            recipe?.Number);
+                    }
+                    finally
+                    {
+                        engineProcess.Dispose();
+                    }
 
-                if (stopFailure is not null)
-                {
-                    throw new InvalidOperationException(
-                        "Не удалось гарантировать остановку тестового winws2. Подбор прерван, чтобы не смешивать стратегии.",
-                        stopFailure);
+                    if (stopFailure is not null)
+                    {
+                        throw new InvalidOperationException(
+                            "Не удалось гарантировать остановку тестового winws2. Подбор прерван, чтобы не смешивать стратегии.",
+                            stopFailure);
+                    }
                 }
-            }
             }
             finally
             {
