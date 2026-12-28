@@ -2194,6 +2194,12 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        if (_youtubeLabEngineInstallInProgress)
+        {
+            AddZapret2Log("Запуск или остановка защиты временно недоступны: устанавливается комплект Zapret2.");
+            return;
+        }
+
         if (Zapret2Status.Status is ProtectionStatus.Starting or ProtectionStatus.Repairing)
             return;
 
