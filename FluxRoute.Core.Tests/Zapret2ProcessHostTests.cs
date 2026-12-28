@@ -57,6 +57,29 @@ public sealed class Zapret2ProcessHostTests
     }
 
     [Fact]
+    public async Task StartAsync_RefusesToLaunch_WhenLegacyWinwsIsActive()
+    {
+        using var sandbox = new TemporaryDirectory();
+        var executable = Path.Combine(sandbox.Path, "winws2.exe");
+        await File.WriteAllTextAsync(executable, "not an executable");
+
+        using var host = new Zapret2ProcessHost(
+            Mock.Of<ILogger<Zapret2ProcessHost>>(),
+            name => string.Equals(name, "winws", StringComparison.OrdinalIgnoreCase)
+                ? [Process.GetCurrentProcess()]
+                : Array.Empty<Process>());
+
+        var result = await host.StartAsync(new Zapret2StartRequest(
+            executable,
+            sandbox.Path,
+            Array.Empty<string>(),
+            "test"));
+
+        Assert.False(result.Success);
+        Assert.Contains("конфликтующий DPI-процесс winws", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task StopAsync_DoesNotReportSuccess_WhenOnlyForeignProcessRemains()
     {
         using var host = new Zapret2ProcessHost(
