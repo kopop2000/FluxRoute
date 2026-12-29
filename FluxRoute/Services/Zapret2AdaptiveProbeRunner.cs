@@ -472,10 +472,18 @@ throw 'Параметр TCP timestamps недоступен.'
         }
         catch (OperationCanceledException)
         {
+            var timedOutStage = failureStage switch
+            {
+                "YouTubePage" => "YouTubePageTimeout",
+                "YouTubePlayerApi" => "YouTubePlayerApiTimeout",
+                "GooglevideoSegment" => "GooglevideoSegmentTimeout",
+                _ => failureStage + "Timeout"
+            };
+
             return metrics.Build() with
             {
-                FailureStage = "Timeout",
-                FailureReason = $"Проба превысила лимит {timeout.TotalSeconds:0.#} с."
+                FailureStage = timedOutStage,
+                FailureReason = $"Проба превысила лимит {timeout.TotalSeconds:0.#} с на этапе {failureStage}."
             };
         }
         catch (InvalidOperationException exception)
@@ -952,27 +960,25 @@ throw 'Параметр TCP timestamps недоступен.'
             .ConfigureAwait(false);
         var html = Encoding.UTF8.GetString(body);
 
-        var hasYoutubePlayerSignature =
-            html.Contains("ytcfg.set", StringComparison.OrdinalIgnoreCase)
-            || html.Contains("ytInitialData", StringComparison.OrdinalIgnoreCase);
-        var pageSuccess = response.IsSuccessStatusCode
-            && response.StatusCode is HttpStatusCode.OK or HttpStatusCode.PartialContent
-            && hasYoutubePlayerSignature
-            && !html.Contains("captcha", StringComparison.OrdinalIgnoreCase)
-            && !html.Contains("consent.google.com", StringComparison.OrdinalIgnoreCase);
+        var inspection = YoutubeLandingPageClassifier.Inspect(
+            html,
+            response.StatusCode,
+            response.RequestMessage?.RequestUri);
 
         metrics.SetPageResult(
-            pageSuccess,
+            inspection.IsAccepted,
             (int)response.StatusCode,
             ttfb,
             body.LongLength,
             response.Version.ToString());
 
-        if (!pageSuccess)
+        if (!inspection.IsAccepted)
+            return YoutubePageResult.Fail(inspection.FailureReason!, inspection.FailureStage);
+
+        if (inspection.HasCaptchaKeyword)
         {
-            return YoutubePageResult.Fail(
-                html.Contains("captcha", StringComparison.OrdinalIgnoreCase) ? "YouTube вернул CAPTCHA." :
-                $"YouTube вернул HTTP {(int)response.StatusCode}.");
+            _logger.LogDebug(
+                "YouTube returned a valid player page containing a non-challenge CAPTCHA keyword marker; the page was accepted.");
         }
 
         var apiKey = ExtractString(html, "INNERTUBE_API_KEY");
@@ -1596,8 +1602,8 @@ throw 'Параметр TCP timestamps недоступен.'
         public static YoutubePageResult Ok(string html, string apiKey, string clientVersion) =>
             new(true, html, apiKey, clientVersion, null, null);
 
-        public static YoutubePageResult Fail(string reason) =>
-            new(false, null, null, null, "YouTubePage", reason);
+        public static YoutubePageResult Fail(string reason, string failureStage = "YouTubePage") =>
+            new(false, null, null, null, failureStage, reason);
     }
 
     private sealed record PlayerStreamResult(bool Success, string? Url, int Height, string? FailureReason)
