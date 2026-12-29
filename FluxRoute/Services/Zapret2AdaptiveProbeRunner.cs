@@ -975,12 +975,6 @@ throw 'Параметр TCP timestamps недоступен.'
         if (!inspection.IsAccepted)
             return YoutubePageResult.Fail(inspection.FailureReason!, inspection.FailureStage);
 
-        if (inspection.HasCaptchaKeyword)
-        {
-            _logger.LogDebug(
-                "YouTube returned a valid player page containing a non-challenge CAPTCHA keyword marker; the page was accepted.");
-        }
-
         var apiKey = ExtractString(html, "INNERTUBE_API_KEY");
         var clientVersion = ExtractString(html, "INNERTUBE_CLIENT_VERSION");
 
