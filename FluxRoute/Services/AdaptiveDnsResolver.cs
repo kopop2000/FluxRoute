@@ -124,6 +124,7 @@ internal static class AdaptiveDnsResolver
 
         using var packet = new MemoryStream(12 + asciiHost.Length + 6);
         Span<byte> header = stackalloc byte[12];
+        header.Clear();
         BinaryPrimitives.WriteUInt16BigEndian(header[..2], transactionId);
         header[2] = 0x01; // Recursion Desired
         header[3] = 0x00;
