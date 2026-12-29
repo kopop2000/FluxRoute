@@ -30,12 +30,16 @@ public sealed partial class Zapret2AdaptiveProbeRunner : IZapret2AdaptiveProbeRu
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     private readonly ILogger<Zapret2AdaptiveProbeRunner> _logger;
+    private readonly IZapret2ProcessHost _zapret2ProcessHost;
     private readonly object _bundleGate = new();
     private EngineBundle? _cachedBundle;
 
-    public Zapret2AdaptiveProbeRunner(ILogger<Zapret2AdaptiveProbeRunner> logger)
+    public Zapret2AdaptiveProbeRunner(
+        ILogger<Zapret2AdaptiveProbeRunner> logger,
+        IZapret2ProcessHost zapret2ProcessHost)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _zapret2ProcessHost = zapret2ProcessHost ?? throw new ArgumentNullException(nameof(zapret2ProcessHost));
     }
 
     public Task ValidateEnvironmentAsync(CancellationToken cancellationToken = default)
@@ -1197,23 +1201,110 @@ throw 'Параметр TCP timestamps недоступен.'
         request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
     }
 
-    private static void EnsureNoCompetingEngine()
+    private void EnsureNoCompetingEngine()
     {
-        foreach (var name in new[] { "winws2", "winws", "nfqws2", "nfqws", "goodbyedpi" })
+        // winws2 проверяется через общий менеджер FluxRoute: он знает PID и отличает
+        // управляемый приложением runtime от процесса из другого каталога.
+        var winws2Snapshot = _zapret2ProcessHost.Snapshot();
+        var winws2Conflict = BuildWinws2ConflictMessage(winws2Snapshot, ProcessPathResolver.Resolve);
+        if (!string.IsNullOrWhiteSpace(winws2Conflict))
+            throw new InvalidOperationException(winws2Conflict);
+
+        // Legacy Zapret1 и сторонние DPI-процессы по-прежнему блокируют изолированную пробу.
+        // Не завершаем их автоматически: только сообщаем точный PID и путь.
+        foreach (var name in new[] { "winws", "nfqws2", "nfqws", "goodbyedpi" })
         {
             var processes = Process.GetProcessesByName(name);
+            var conflicts = new List<string>();
             try
             {
-                if (processes.Length > 0)
-                    throw new InvalidOperationException(
-                        $"Найден запущенный процесс {name}. Для изолированного подбора остановите действующую защиту или другой DPI-инструмент и повторите запуск.");
+                foreach (var process in processes)
+                {
+                    try
+                    {
+                        if (process.HasExited)
+                            continue;
+
+                        var executablePath = ProcessPathResolver.Resolve(process.Id);
+                        conflicts.Add(
+                            $"PID {process.Id}; EXE={(string.IsNullOrWhiteSpace(executablePath) ? "путь недоступен" : executablePath)}");
+                    }
+                    catch (Exception exception) when (
+                        exception is ArgumentException or InvalidOperationException
+                            or System.ComponentModel.Win32Exception or NotSupportedException)
+                    {
+                        // Процесс мог завершиться во время снимка; не приписываем его другому владельцу.
+                    }
+                }
             }
             finally
             {
                 foreach (var process in processes)
                     process.Dispose();
             }
+
+            if (conflicts.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Найден конкурирующий DPI-процесс {name}: {string.Join("; ", conflicts)}. " +
+                    "Изолированный подбор невозможен, пока он работает. FluxRoute не завершал этот процесс.");
+            }
         }
+    }
+
+    internal static string? BuildWinws2ConflictMessage(
+        Zapret2ProcessSnapshot snapshot,
+        Func<int, string?> processPathResolver)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(processPathResolver);
+
+        if (!snapshot.IsKnown)
+        {
+            return "Не удалось безопасно проверить состояние winws2 через общий менеджер FluxRoute. " +
+                   (string.IsNullOrWhiteSpace(snapshot.Detail) ? "Состояние процесса неизвестно." : snapshot.Detail);
+        }
+
+        if (!snapshot.IsRunning && snapshot.ProcessIds.Count == 0)
+            return null;
+
+        if (snapshot.ProcessIds.Count == 0)
+        {
+            return "Менеджер FluxRoute сообщил, что winws2 работает, но не вернул PID. " +
+                   "Подбор заблокирован, чтобы не смешивать стратегии.";
+        }
+
+        var descriptions = new List<string>(snapshot.ProcessIds.Count);
+        foreach (var processId in snapshot.ProcessIds.Distinct().Order())
+        {
+            string? executablePath;
+            try
+            {
+                executablePath = processPathResolver(processId);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                executablePath = null;
+            }
+
+            var isProfileConfirmed = snapshot.ProfileConfirmedProcessIds.Contains(processId);
+            var isFluxRouteOwned = snapshot.OwnedProcessIds.Contains(processId);
+            var ownership = isProfileConfirmed
+                ? "запущен текущим FluxRoute с подтверждённым профилем"
+                : isFluxRouteOwned
+                    ? "запущен из runtime FluxRoute, но профиль не подтверждён (возможно, остался после предыдущего запуска)"
+                    : string.IsNullOrWhiteSpace(executablePath)
+                        ? "владелец не установлен: путь к EXE недоступен"
+                        : "внешний процесс или runtime из другого каталога";
+
+            descriptions.Add(
+                $"PID {processId}: {ownership}; EXE={(string.IsNullOrWhiteSpace(executablePath) ? "путь недоступен" : executablePath)}");
+        }
+
+        return "Обнаружен работающий процесс winws2; изолированный подбор остановлен. " +
+               string.Join(" | ", descriptions) +
+               ". Остановите действующую защиту или другой DPI-инструмент и повторите запуск. " +
+               "FluxRoute не завершал обнаруженный процесс.";
     }
 
     private EngineBundle FindBundle(bool forceRefresh = false)
