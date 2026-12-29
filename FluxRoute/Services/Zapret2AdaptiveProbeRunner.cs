@@ -576,7 +576,7 @@ throw 'Параметр TCP timestamps недоступен.'
         return new NetworkStream(socket, ownsSocket: false);
     }
 
-    private static ProbeHttpClient CreateProbeClient(
+    private ProbeHttpClient CreateProbeClient(
         ProbeSourcePortLease lease,
         ProbeMeasurementState metrics,
         TimeSpan timeout)
