@@ -61,3 +61,7 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# Runtime-verified assets must retain their exact upstream LF byte representation on Windows.
+FluxRoute/Resources/Zapret2/igareck-catalogue.json text eol=lf
+FluxRoute/Resources/Zapret2/Igareck_ActualTLS_20261023_public_v1.lua text eol=lf

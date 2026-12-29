@@ -59,8 +59,12 @@ public sealed class Zapret2RecipeCatalog
         var actualSha256 = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
         if (!CryptographicOperations.FixedTimeEquals(actualSha256, _expectedSha256))
         {
+            var expectedHex = Convert.ToHexString(_expectedSha256).ToLowerInvariant();
+            var actualHex = Convert.ToHexString(actualSha256).ToLowerInvariant();
             throw new InvalidDataException(
-                $"SHA-256 каталога Zapret2 не совпадает с закреплённой версией {ExpectedCatalogueVersion}. Файл мог быть повреждён или изменён.");
+                $"SHA-256 каталога Zapret2 не совпадает с закреплённой версией {ExpectedCatalogueVersion}. " +
+                $"Ожидался: {expectedHex}; получен: {actualHex}; размер: {stream.Length} байт; файл: {cataloguePath}. " +
+                "Файл мог быть преобразован, повреждён или заменён.");
         }
 
         stream.Position = 0;

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import unittest
@@ -48,6 +49,19 @@ class PublishedAdaptivePayloadTests(unittest.TestCase):
         self.assertEqual(info.get("Version"), "20261023_public_v1")
         self.assertEqual(info.get("ProfileCount"), 484)
         self.assertEqual(info.get("FamilyCount"), 23)
+
+
+    def test_published_recipe_catalogue_matches_runtime_sha256_pin(self) -> None:
+        catalogue_path = self.publish_root / "Resources/Zapret2/igareck-catalogue.json"
+        actual = hashlib.sha256(catalogue_path.read_bytes()).hexdigest()
+        expected = "6790030c69ab74255003e4c7e5a331edb3bb6d5dfac4efaf3bfb004dc358d029"
+        self.assertEqual(actual, expected, msg="Published recipe catalogue bytes differ from the runtime SHA-256 pin.")
+
+    def test_published_actual_tls_guard_matches_runtime_sha256_pin(self) -> None:
+        guard_path = self.publish_root / "Resources/Zapret2/Igareck_ActualTLS_20261023_public_v1.lua"
+        actual = hashlib.sha256(guard_path.read_bytes()).hexdigest()
+        expected = "314f436bdd9a0e93a857452019f0d2ddd8a40a43deec42a9357f6a9f35c96e9e"
+        self.assertEqual(actual, expected, msg="Published ActualTLS guard bytes differ from the runtime SHA-256 pin.")
 
     def test_published_chrome_extension_uses_native_messaging(self) -> None:
         manifest_path = self.publish_root / "ChromeExtension/manifest.json"

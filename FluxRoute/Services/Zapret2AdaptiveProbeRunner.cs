@@ -487,6 +487,15 @@ throw 'Параметр TCP timestamps недоступен.'
                 "Во время автономного подбора обнаружен другой DPI-процесс. Сравнение стратегий прервано: " + exception.Message,
                 exception);
         }
+        catch (Exception exception) when (FindNameResolutionSocketException(exception) is not null)
+        {
+            var dnsException = FindNameResolutionSocketException(exception)!;
+            return metrics.Build() with
+            {
+                FailureStage = "DnsResolution",
+                FailureReason = $"Системный DNS не смог разрешить имя хоста (код {dnsException.SocketErrorCode}): {LimitText(exception.Message, 900)}"
+            };
+        }
         catch (FileNotFoundException exception)
         {
             var missingGuard = exception.Message.Contains("Lua guard Igareck ActualTLS", StringComparison.Ordinal);
@@ -1229,6 +1238,22 @@ throw 'Параметр TCP timestamps недоступен.'
 
             return _cachedBundle;
         }
+    }
+
+    private static SocketException? FindNameResolutionSocketException(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SocketException socketException
+                && socketException.SocketErrorCode is SocketError.HostNotFound
+                    or SocketError.NoData
+                    or SocketError.TryAgain)
+            {
+                return socketException;
+            }
+        }
+
+        return null;
     }
 
     private static string LimitText(string? value, int maximumLength)

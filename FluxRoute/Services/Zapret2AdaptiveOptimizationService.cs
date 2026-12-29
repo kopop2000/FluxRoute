@@ -281,6 +281,57 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
             Publish(new AdaptiveOptimizationSnapshot
             {
                 IsRunning = true,
+                Phase = AdaptiveOptimizationPhase.CatalogLoading,
+                PhaseText = "Загрузка каталога",
+                Message = "Загружаю и проверяю 484 готовых Lua-рецепта.",
+                RunId = runId,
+                LogDirectory = journal.DirectoryPath,
+                LogFilePath = logPath,
+                ResultDirectory = resultDirectory,
+                CompletedSteps = completedSteps,
+                TotalSteps = totalSteps
+            });
+
+            var cataloguePath = Path.Combine(
+                AppContext.BaseDirectory,
+                "Resources",
+                "Zapret2",
+                "igareck-catalogue.json");
+            var catalogue = await _catalog.LoadAsync(cataloguePath, cancellationToken)
+                .ConfigureAwait(false);
+            var scanSeed = RandomNumberGenerator.GetInt32(1, int.MaxValue);
+            var scanOrder = catalogue.ToArray();
+            var scanRandom = new Random(scanSeed);
+            for (var index = scanOrder.Length - 1; index > 0; index--)
+            {
+                var swapIndex = scanRandom.Next(index + 1);
+                (scanOrder[index], scanOrder[swapIndex]) = (scanOrder[swapIndex], scanOrder[index]);
+            }
+
+            var recipes = scanOrder
+                .Take(options.MaximumCatalogCandidates)
+                .ToArray();
+            scanOrder = recipes;
+
+            totalSteps = 3 + recipes.Length;
+
+            await WriteLogAsync(journal, runId, AdaptiveOptimizationPhase.CatalogLoading,
+                AdaptiveLogLevel.Information, "CATALOG_LOADED",
+                "Каталог загружен; рецепты с неподдерживаемыми дополнительными Lua-модулями исключены.",
+                new Dictionary<string, object?>
+                {
+                    ["cataloguePath"] = cataloguePath,
+                    ["availableRecipes"] = catalogue.Count,
+                    ["scheduledRecipes"] = recipes.Length,
+                    ["scanOrder"] = "Seeded Fisher-Yates shuffle",
+                    ["scanSeed"] = scanSeed,
+                    ["timestampDependentRecipes"] = recipes.Count(recipe => recipe.NeedsTimestamps),
+                    ["unsupportedRecipesSkipped"] = 484 - catalogue.Count
+                }, cancellationToken).ConfigureAwait(false);
+
+            Publish(new AdaptiveOptimizationSnapshot
+            {
+                IsRunning = true,
                 Phase = AdaptiveOptimizationPhase.Baseline,
                 PhaseText = "Исходное соединение",
                 Message = "Измеряю YouTube без тестовой стратегии.",
@@ -322,7 +373,8 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                     MetricsDetails(trial), cancellationToken).ConfigureAwait(false);
 
                 if (string.Equals(trial.FailureStage, "CompetingEngine", StringComparison.Ordinal)
-                    || string.Equals(trial.FailureStage, "EngineMissing", StringComparison.Ordinal))
+                    || string.Equals(trial.FailureStage, "EngineMissing", StringComparison.Ordinal)
+                    || string.Equals(trial.FailureStage, "DnsResolution", StringComparison.Ordinal))
                     break;
 
                 Publish(new AdaptiveOptimizationSnapshot
@@ -371,6 +423,28 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                 return failedEnvironmentRun;
             }
 
+            var baselineDnsFailure = baselineTrials.FirstOrDefault(trial =>
+                string.Equals(trial.FailureStage, "DnsResolution", StringComparison.Ordinal));
+            if (baselineDnsFailure is not null)
+            {
+                var dnsError =
+                    "Не удалось разрешить www.youtube.com через системный DNS. Проверьте DNS и сетевое подключение; " +
+                    "подбор стратегий остановлен до запуска кандидатов. Детали: " +
+                    (baselineDnsFailure.FailureReason ?? "DNS resolution failed.");
+
+                await WriteLogAsync(journal, runId, AdaptiveOptimizationPhase.Baseline,
+                    AdaptiveLogLevel.Error, "BASELINE_DNS_FAILED",
+                    dnsError, MetricsDetails(baselineDnsFailure), CancellationToken.None).ConfigureAwait(false);
+                PublishTerminal(runId, journal, resultDirectory, completedSteps, totalSteps,
+                    AdaptiveOptimizationPhase.Failed, dnsError, error: dnsError);
+
+                var failedDnsRun = CreateFailedResult(runId, resultDirectory, logPath, baseline,
+                    candidatesTested, candidatesSkipped, dnsError);
+                await PersistLatestRunAsync(failedDnsRun, latestRunPath, CancellationToken.None)
+                    .ConfigureAwait(false);
+                return failedDnsRun;
+            }
+
             await WriteLogAsync(journal, runId, AdaptiveOptimizationPhase.Baseline,
                 baseline.VideoSegmentSucceeded ? AdaptiveLogLevel.Information : AdaptiveLogLevel.Warning,
                 "BASELINE_RESULT",
@@ -382,57 +456,6 @@ public sealed class Zapret2AdaptiveOptimizationService : IZapret2AdaptiveOptimiz
                     ["repetitions"] = baselineTrials.Count,
                     ["videoVerifiedRepetitions"] = baselineVerifiedRepetitions,
                     ["metrics"] = MetricsDetails(baseline)
-                }, cancellationToken).ConfigureAwait(false);
-
-            Publish(new AdaptiveOptimizationSnapshot
-            {
-                IsRunning = true,
-                Phase = AdaptiveOptimizationPhase.CatalogLoading,
-                PhaseText = "Загрузка каталога",
-                Message = "Загружаю и проверяю 484 готовых Lua-рецепта.",
-                RunId = runId,
-                LogDirectory = journal.DirectoryPath,
-                LogFilePath = logPath,
-                ResultDirectory = resultDirectory,
-                CompletedSteps = completedSteps,
-                TotalSteps = totalSteps
-            });
-
-            var cataloguePath = Path.Combine(
-                AppContext.BaseDirectory,
-                "Resources",
-                "Zapret2",
-                "igareck-catalogue.json");
-            var catalogue = await _catalog.LoadAsync(cataloguePath, cancellationToken)
-                .ConfigureAwait(false);
-            var scanSeed = RandomNumberGenerator.GetInt32(1, int.MaxValue);
-            var scanOrder = catalogue.ToArray();
-            var scanRandom = new Random(scanSeed);
-            for (var index = scanOrder.Length - 1; index > 0; index--)
-            {
-                var swapIndex = scanRandom.Next(index + 1);
-                (scanOrder[index], scanOrder[swapIndex]) = (scanOrder[swapIndex], scanOrder[index]);
-            }
-
-            var recipes = scanOrder
-                .Take(options.MaximumCatalogCandidates)
-                .ToArray();
-            scanOrder = recipes;
-
-            totalSteps = 3 + recipes.Length;
-
-            await WriteLogAsync(journal, runId, AdaptiveOptimizationPhase.CatalogLoading,
-                AdaptiveLogLevel.Information, "CATALOG_LOADED",
-                "Каталог загружен; рецепты с неподдерживаемыми дополнительными Lua-модулями исключены.",
-                new Dictionary<string, object?>
-                {
-                    ["cataloguePath"] = cataloguePath,
-                    ["availableRecipes"] = catalogue.Count,
-                    ["scheduledRecipes"] = recipes.Length,
-                    ["scanOrder"] = "Seeded Fisher-Yates shuffle",
-                    ["scanSeed"] = scanSeed,
-                    ["timestampDependentRecipes"] = recipes.Count(recipe => recipe.NeedsTimestamps),
-                    ["unsupportedRecipesSkipped"] = 484 - catalogue.Count
                 }, cancellationToken).ConfigureAwait(false);
 
             var screening = new List<AdaptiveCandidateEvaluation>(recipes.Length);
