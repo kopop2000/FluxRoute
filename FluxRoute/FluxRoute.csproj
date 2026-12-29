@@ -15,6 +15,15 @@
 	<ItemGroup>
 		<Content Include="engine\**\*">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="ChromeExtension\**\*">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="Resources\Zapret2\**\*">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</Content>
 	</ItemGroup>
 
@@ -25,10 +34,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<!-- ═══ Ревью 3: публичный GPG-ключ релизов нужен для проверки подписи манифеста ═══ -->
-		<None Include="..\GPG-by-klondike0x.asc" Link="GPG-by-klondike0x.asc">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
+		<!-- Не включаем ключ оригинального проекта в форк. Собственный ключ
+		     GPG-by-kopop2000.asc можно добавить отдельно после настройки подписанных релизов. -->
 		<EmbeddedResource Include="Resources\FluxRoute.ico" LogicalName="FluxRoute.ico" />
 		<Resource Include="Resources\FluxRoute.png" />
 	</ItemGroup>
@@ -37,6 +44,7 @@
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.8" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.8" />
+		<PackageReference Include="Microsoft.Extensions.Http" Version="10.0.8" />
 		<PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.6.0" />
 		<PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.8" />
 		<PackageReference Include="Serilog" Version="4.3.1" />
@@ -49,5 +57,24 @@
 		<ProjectReference Include="..\FluxRoute.AI\FluxRoute.AI.csproj" />
 		<ProjectReference Include="..\FluxRoute.Core\FluxRoute.Core.csproj" />
 		<ProjectReference Include="..\FluxRoute.Updater\FluxRoute.Updater.csproj" />
+		<ProjectReference Include="..\FluxRoute.ChromeNativeHost\FluxRoute.ChromeNativeHost.csproj">
+			<ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+		</ProjectReference>
 	</ItemGroup>
+
+	<Target Name="CopyChromeNativeHostBuildOutput" AfterTargets="Build">
+		<ItemGroup>
+			<ChromeNativeHostFiles Include="..\FluxRoute.ChromeNativeHost\bin\$(Configuration)\net10.0-windows\*.*" />
+		</ItemGroup>
+		<MakeDir Directories="$(OutDir)chrome-native-host" />
+		<Copy SourceFiles="@(ChromeNativeHostFiles)"
+			  DestinationFolder="$(OutDir)chrome-native-host"
+			  SkipUnchangedFiles="true" />
+	</Target>
+
+	<Target Name="PublishChromeNativeHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+		<MSBuild Projects="..\FluxRoute.ChromeNativeHost\FluxRoute.ChromeNativeHost.csproj"
+				 Targets="Publish"
+				 Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=true;PublishSingleFile=true;PublishTrimmed=false;PublishDir=$(PublishDir)chrome-native-host\" />
+	</Target>
 </Project>

@@ -97,7 +97,7 @@ public sealed class UpdateManifestTests
         var url = UpdateIntegrityPolicy.BuildManifestUrl("v1.7.2");
 
         Assert.Equal(
-            "https://github.com/klondike0x/FluxRoute/releases/download/v1.7.2/SHA256SUMS.txt",
+            "https://github.com/kopop2000/FluxRoute/releases/download/v1.7.2/SHA256SUMS.txt",
             url);
     }
 

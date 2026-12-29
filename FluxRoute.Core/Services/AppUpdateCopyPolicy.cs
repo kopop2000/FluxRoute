@@ -3,16 +3,15 @@ namespace FluxRoute.Core.Services;
 /// <summary>
 /// Правила копирования файлов при обновлении FluxRoute (десктоп-приложения).
 ///
-/// Движок Flowseal (<c>engine/</c>) и моды (<c>mods/</c>) принадлежат пользователю: обновление
-/// приложения сохраняет файлы движка и моды. Bundled <c>engine\flowseal-pin.txt</c> обновляется
-/// отдельно как метаданные доверия релиза. Это не подменяет <c>engine\bin\WinDivert64.sys</c> у ещё
-/// загруженного драйвера (issue #100) и не удаляет установленные моды. Правила используют portable-обновление
-/// (robocopy в BAT), и installer (installer/FluxRoute.iss), поэтому поведение обязано совпадать.
+/// Каталоги <c>engine/</c> (Flowseal/Zapret1), возможный legacy <c>engine2/</c> и <c>mods/</c>
+/// сохраняются при portable-обновлении: WinDivert DLL/SYS нельзя перезаписывать, пока драйвер загружен.
+/// Штатный комплект Zapret2 устанавливается отдельно в <c>%LocalAppData%\FluxRoute\engine2</c>
+/// через <see cref="Zapret2EngineInstaller"/> и не входит в каталог приложения.
 /// </summary>
 public static class AppUpdateCopyPolicy
 {
     /// <summary>Каталоги, исключённые из рекурсивной копии приложения.</summary>
-    public static readonly string[] PreservedDirectories = ["engine", "mods"];
+    public static readonly string[] PreservedDirectories = ["engine", "engine2", "mods"];
 
     /// <summary>Пользовательские файлы в каталоге приложения, которые тоже не перезаписываем.</summary>
     public static readonly string[] PreservedFiles =
@@ -36,7 +35,7 @@ public static class AppUpdateCopyPolicy
             sourceDirectory,
             targetDirectory,
             "/E",      // каталоги с вложениями, включая пустые
-            "/XD"      // engine/ и mods/ остаются как есть: это пользовательские данные
+            "/XD"      // engine/, engine2/ и mods/ не перезаписываются
         };
 
         // Каждый каталог передаём отдельным аргументом: robocopy принимает список путей после /XD

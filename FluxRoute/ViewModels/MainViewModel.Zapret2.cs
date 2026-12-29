@@ -54,6 +54,18 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task RepairZapret2Async()
     {
+        if (YouTubeLabStatus.IsRunning)
+        {
+            AddZapret2Log("Восстановление недоступно: выполняется изолированный сетевой эксперимент. Отмените подбор на вкладке YouTube Adaptive Lab.");
+            return;
+        }
+
+        if (_youtubeLabEngineInstallInProgress)
+        {
+            AddZapret2Log("Восстановление недоступно: выполняется установка комплекта Zapret2.");
+            return;
+        }
+
         if (_zapret2RecoveryService is null)
             return;
 
@@ -75,6 +87,18 @@ public partial class MainViewModel
 
     private async Task StartZapret2Async()
     {
+        if (YouTubeLabStatus.IsRunning)
+        {
+            AddZapret2Log("Ручной запуск недоступен: выполняется изолированный сетевой эксперимент. Отмените подбор на вкладке YouTube Adaptive Lab.");
+            return;
+        }
+
+        if (_youtubeLabEngineInstallInProgress)
+        {
+            AddZapret2Log("Запуск недоступен: выполняется установка комплекта Zapret2.");
+            return;
+        }
+
         if (_zapret2StatusService is null)
         {
             AddZapret2Log("Сервис состояния Zapret2 не зарегистрирован.");
@@ -107,10 +131,9 @@ public partial class MainViewModel
         if (_zapret2StatusService is null)
             return;
 
-        var snapshot = _zapret2StatusService.Current;
-        if (!snapshot.Winws2Running && !IsZapret2Selected)
-            return;
-
+        // Always query the process host during shutdown. The status timer may still
+        // show "stopped" even if an adaptive probe left an orphaned winws2 between polls.
+        // StopAsync only terminates processes owned by this FluxRoute installation.
         try
         {
             var result = await _zapret2StatusService.StopAsync(CancellationToken.None).ConfigureAwait(true);
@@ -124,6 +147,12 @@ public partial class MainViewModel
 
     private async Task StopZapret2Async()
     {
+        if (YouTubeLabStatus.IsRunning)
+        {
+            AddZapret2Log("Ручная остановка недоступна: тестовым winws2 управляет YouTube Adaptive Lab. Используйте кнопку отмены подбора.");
+            return;
+        }
+
         if (_zapret2StatusService is null)
             return;
 
@@ -170,7 +199,9 @@ public partial class MainViewModel
             {
                 _zapret2UserStopped = false;
                 await _zapret2StatusService.CheckAsync(
-                    new Zapret2HealthInput(false, false, false, false, false, false, false, false, false, false),
+                    new Zapret2HealthInput(
+                        false, false, false, false, false, false, false, false, false, false,
+                        Winws2StateKnown: false),
                     "—",
                     null,
                     ct).ConfigureAwait(true);
@@ -255,12 +286,6 @@ public partial class MainViewModel
             arguments.Add("--lua-init=@" + path);
     }
 
-    private string GetZapret2ExecutablePath()
-    {
-        var engine = GetZapret2EngineDirectory();
-        return Path.Combine(engine, "bin", "winws2.exe");
-    }
-
     /// <summary>
     /// Работает ли СВОЙ zapret2 (winws2). Принадлежность определяется по пути исполняемого файла со
     /// строгой границей каталога и без <c>MainModule</c> (ревью 16): чужой <c>winws2</c> не удерживает
@@ -269,27 +294,19 @@ public partial class MainViewModel
     internal bool IsZapret2Running =>
         OwnedProcessPolicy.CheckOwnership(GetZapret2EngineDirectories(), "winws2").MayBeOwned;
 
-    /// <summary>Каталоги движка zapret2 (engine2, engine/zapret2, engine).</summary>
+    /// <summary>Каталоги движка Zapret2: локальная установка и отдельная подпапка engine/zapret2; Flowseal engine исключён.</summary>
     private IReadOnlyList<string> GetZapret2EngineDirectories() =>
-    [
-        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine2"),
-        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "zapret2"),
-        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine")
-    ];
+        Zapret2EngineLocator.GetSearchDirectories(AppDomain.CurrentDomain.BaseDirectory);
 
-    private string GetZapret2EngineDirectory()
+    private string GetZapret2EngineDirectory() =>
+        Zapret2EngineLocator.FindEngineDirectory(AppDomain.CurrentDomain.BaseDirectory)
+        ?? Zapret2EngineLocator.GetInstallDirectory();
+
+    private string GetZapret2ExecutablePath()
     {
-        var candidates = new[]
-        {
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine2"),
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "zapret2"),
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine")
-        };
-
-        return candidates.FirstOrDefault(path =>
-            File.Exists(Path.Combine(path, "bin", "winws2.exe"))
-            || Directory.Exists(path))
-            ?? candidates[0];
+        var directory = GetZapret2EngineDirectory();
+        return Zapret2EngineLocator.FindExecutablePath(directory)
+            ?? Path.Combine(directory, "winws2.exe");
     }
 
     private void InitializeZapret2Profiles()
@@ -355,6 +372,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(Zapret2TrafficText));
         OnPropertyChanged(nameof(Zapret2LastCheckText));
         NotifyEngineSummaryProperties();
+        NotifyYouTubeLabAvailability();
     }
 
     public void DisposeZapret2Status()

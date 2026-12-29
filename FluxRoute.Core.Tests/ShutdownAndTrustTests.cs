@@ -395,7 +395,7 @@ public sealed class UpdateSignaturePolicyTests
     public void BuildSignatureUrl_PointsAtReleaseAsset()
     {
         Assert.Equal(
-            "https://github.com/klondike0x/FluxRoute/releases/download/v1.7.2/SHA256SUMS.txt.asc",
+            "https://github.com/kopop2000/FluxRoute/releases/download/v1.7.2/SHA256SUMS.txt.asc",
             UpdateSignaturePolicy.BuildSignatureUrl("v1.7.2"));
     }
 

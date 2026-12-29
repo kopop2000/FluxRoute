@@ -173,6 +173,7 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     internal List<(string Name, Func<Task> Step)> BuildShutdownSteps() =>
     [
+        ("остановка автономного подбора YouTube", StopYouTubeLabForShutdownAsync),
         ("остановка поиска winws.exe", StopWinwsTrackingAsync),
         ("остановка защиты", KillOwnedProtectionProcessesAsync),
         ("остановка zapret2", StopZapret2ForShutdownAsync),
@@ -186,7 +187,9 @@ public partial class MainViewModel : ObservableObject
     /// пока процесс движка жив, блокировка не снимается (ревью 13).
     /// </summary>
     internal bool HasOwnedProtectionProcesses =>
-        CollectOwnedProtectionProcesses().Count > 0 || IsZapret2Running;
+        OwnedProcessPolicy.CheckOwnership([EngineBinDir], "winws").MayBeOwned
+        || !Zapret2Status.Winws2StateKnown
+        || IsZapret2Running;
 
     /// <summary>Имена шагов завершения в порядке выполнения — для тестов production-последовательности.</summary>
     internal IReadOnlyList<string> ShutdownStepNames => BuildShutdownSteps().Select(step => step.Name).ToList();
@@ -893,7 +896,7 @@ public partial class MainViewModel : ObservableObject
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "FluxRoute", "logs");
     public string AppLicense { get; } = "GNU General Public License v3.0";
-    public string AppRepositoryUrl { get; } = "https://github.com/klondike0x/FluxRoute";
+    public string AppRepositoryUrl { get; } = "https://github.com/kopop2000/FluxRoute";
 
     // ── Навигация ──
     [ObservableProperty] private int selectedTabIndex = 0;
@@ -933,7 +936,7 @@ public partial class MainViewModel : ObservableObject
     {
         // В простом режиме доступны только Главная и Настройки.
         // Если пользователь был на расширенной вкладке, возвращаем его на главный экран.
-        if (value && SelectedTabIndex is > 0 and not 7)
+        if (value && SelectedTabIndex is > 0 and not 8)
             SelectedTabIndex = 0;
 
         SaveSettings();
@@ -1036,6 +1039,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsAnyEngineRunning));
         OnPropertyChanged(nameof(ProtectionModeText));
         OnPropertyChanged(nameof(StrategyStatusText));
+        NotifyYouTubeLabAvailability();
     }
 
     public string MainActionButtonText => IsRunning ? "⏹ Остановить" : "▶ Запустить";
@@ -1554,8 +1558,6 @@ public partial class MainViewModel : ObservableObject
     public string UpdateStatus => Updates.UpdateStatus;
     public string CurrentEngineVersion => Updates.CurrentEngineVersion;
     public bool IsUpdating => Updates.IsUpdating;
-    public bool IsDownloadingEngine => Updates.IsDownloadingEngine;
-    public string EngineDownloadStatus => Updates.EngineDownloadStatus;
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ITaskSchedulerService _taskScheduler;
@@ -1593,7 +1595,10 @@ public partial class MainViewModel : ObservableObject
         IZapret2StatusService? zapret2StatusService = null,
         IZapret2DiagnosticsService? zapret2DiagnosticsService = null,
         IZapret2RecoveryService? zapret2RecoveryService = null,
-        IWinDivertStateInspector winDivertStateInspector = null!)
+        IWinDivertStateInspector winDivertStateInspector = null!,
+        IYoutubePlaybackTelemetryStore? youtubePlaybackTelemetryStore = null,
+        IZapret2AdaptiveOptimizationService? youtubeLabService = null,
+        Zapret2EngineInstaller? zapret2EngineInstaller = null)
     {
         // ═══ Ревью 3: обе зависимости обязательны и приходят из DI (см. App.ConfigureApplicationServices). ═══
         _winDivertInspector = winDivertStateInspector;
@@ -1621,6 +1626,8 @@ public partial class MainViewModel : ObservableObject
         _zapret2StatusService = zapret2StatusService;
         _zapret2DiagnosticsService = zapret2DiagnosticsService;
         _zapret2RecoveryService = zapret2RecoveryService;
+        InitializeYoutubeTelemetry(youtubePlaybackTelemetryStore);
+        InitializeYouTubeLab(youtubeLabService, zapret2EngineInstaller);
 
         if (_antivirusExclusion is not null)
             _ = InitializeAntivirusExclusionAsync();
@@ -1748,26 +1755,20 @@ public partial class MainViewModel : ObservableObject
         ApplyAutostartPlan(allowCreateTask: true);
         InitializeZapret2Status();
 
-        if (!Directory.Exists(EngineDir) || Directory.GetFiles(EngineDir, "*.bat").Length == 0)
+        // Flowseal/Zapret1 is a separate legacy component. Never download it implicitly
+        // when the app starts: YouTube Adaptive Lab installs its own pinned Zapret2 runtime.
+        if (Updates.HasLegacyEngine)
         {
-            Logs.Add("⚠️ Папка engine/ не найдена. Скачиваем Flowseal...");
-            AddToRecentLogs("⬇️ Скачивание Flowseal...");
-            _ = Updates.AutoDownloadEngineAsync().ContinueWith(t =>
-            {
-                if (t.IsFaulted)
-                {
-                    var ex = t.Exception?.InnerException ?? t.Exception;
-                    Application.Current?.Dispatcher.BeginInvoke(() =>
-                    {
-                        Logs.Add($"❌ Ошибка автоскачивания: {ex?.Message}");
-                        AddToRecentLogs($"❌ Flowseal: {ex?.Message}");
-                    });
-                }
-            }, TaskScheduler.Default);
+            DisableNativeUpdateCheck();
+            Updates.CurrentEngineVersion = _updater.GetLocalVersion(EngineDir);
+            _ = Updates.CheckOnStartupAsync();
         }
-        DisableNativeUpdateCheck();
-        Updates.CurrentEngineVersion = _updater.GetLocalVersion(EngineDir);
-        _ = Updates.CheckOnStartupAsync();
+        else
+        {
+            Updates.CurrentEngineVersion = "—";
+            Logs.Add("ℹ️ Legacy Flowseal/Zapret1 не установлен. Автоматическая загрузка пропущена; Zapret2 устанавливается отдельно во вкладке YouTube Adaptive Lab.");
+            AddToRecentLogs("ℹ️ Flowseal не установлен; Zapret2 управляется отдельно");
+        }
         RefreshDiagnostics();
         Service.Refresh();
 
@@ -2067,7 +2068,7 @@ public partial class MainViewModel : ObservableObject
     private void SelectTab(string index)
     {
         var selectedIndex = int.Parse(index);
-        if (SimpleMode && selectedIndex is > 0 and not 7)
+        if (SimpleMode && selectedIndex is > 0 and not 8)
             return;
 
         if (SelectedTabIndex == 3
@@ -2181,10 +2182,22 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task MainActionAsync()
     {
+        if (YouTubeLabStatus.IsRunning)
+        {
+            AddToRecentLogs("Управление защитой временно заблокировано во время сетевого эксперимента. Отмените подбор на вкладке YouTube Adaptive Lab.");
+            return;
+        }
+
         if (!IsZapret2Selected)
         {
             if (IsRunning) Stop();
             else Start();
+            return;
+        }
+
+        if (_youtubeLabEngineInstallInProgress)
+        {
+            AddZapret2Log("Запуск или остановка защиты временно недоступны: устанавливается комплект Zapret2.");
             return;
         }
 
@@ -2579,5 +2592,7 @@ public partial class MainViewModel : ObservableObject
         _hideWindowsCts?.Cancel();
         _hideWindowsCts?.Dispose();
         DisposeZapret2Status();
+        DisposeYoutubeTelemetry();
+        DisposeYouTubeLab();
     }
 }

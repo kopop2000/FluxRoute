@@ -136,13 +136,11 @@ jobs:
           retention-days: 30
 
   release:
-    name: Sign and publish immutable release
+    name: Publish immutable release
     needs: build
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 30
-    env:
-      EXPECTED_GPG_FINGERPRINT: '40015491B3A63D777855FEC08DA82B54BDED31AE'
     permissions:
       contents: write
       id-token: write
@@ -163,50 +161,18 @@ jobs:
         with:
           name: FluxRoute-${{ needs.build.outputs.tag }}-unsigned
           path: release-assets
-      - name: Verify signed release tag
+      - name: Verify release tag points at the built commit
         env:
           RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
-          GNUPGHOME="$(mktemp -d)"
-          export GNUPGHOME
-          trap 'rm -rf -- "$GNUPGHOME"' EXIT
-          gpg --batch --import GPG-by-klondike0x.asc
-          fingerprint="$(gpg --batch --list-keys --with-colons | awk -F: '$1 == "pub" { primary=1 } $1 == "fpr" && primary { print $10; primary=0 }')"
-          test "$fingerprint" = "$EXPECTED_GPG_FINGERPRINT" || { echo 'Unexpected tag verification key.'; exit 1; }
           test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$(git rev-parse HEAD)"
-          git tag -v "$RELEASE_TAG"
       - name: Generate SHA-256 manifest
         run: |
           set -euo pipefail
           cd release-assets
           sha256sum *.zip *.exe | sort > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - name: Import GPG signing key and sign manifest
-        env:
-          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
-          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
-        run: |
-          set -euo pipefail
-          test -n "$RELEASE_GPG_PRIVATE_KEY" || { echo 'RELEASE_GPG_PRIVATE_KEY is not configured.'; exit 1; }
-          umask 077
-          private_key="$RELEASE_GPG_PRIVATE_KEY"
-          passphrase="$RELEASE_GPG_PASSPHRASE"
-          unset RELEASE_GPG_PRIVATE_KEY RELEASE_GPG_PASSPHRASE
-          GNUPGHOME="$(mktemp -d)"
-          export GNUPGHOME
-          trap 'gpgconf --kill gpg-agent || true; rm -rf -- "$GNUPGHOME"' EXIT
-          printf '%s\n' "$private_key" > "$GNUPGHOME/release-key.asc"
-          unset private_key
-          gpg --batch --import "$GNUPGHOME/release-key.asc"
-          public_fingerprint="$(gpg --show-keys --with-colons GPG-by-klondike0x.asc | awk -F: '$1 == "fpr" { print $10; exit }')"
-          secret_fingerprint="$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
-          test "$public_fingerprint" = "$EXPECTED_GPG_FINGERPRINT"
-          test "$secret_fingerprint" = "$EXPECTED_GPG_FINGERPRINT"
-          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$EXPECTED_GPG_FINGERPRINT" --armor --detach-sign --output release-assets/SHA256SUMS.txt.asc release-assets/SHA256SUMS.txt <<< "$passphrase"
-          unset passphrase
-          gpg --batch --verify release-assets/SHA256SUMS.txt.asc release-assets/SHA256SUMS.txt
-          cp GPG-by-klondike0x.asc release-assets/GPG-by-klondike0x.asc
       - name: Attest release artifacts
         # actions/attest-build-provenance v4.0.0
         uses: actions/attest-build-provenance@e4d4f7c39adfa4c260fb5c147f0622000aa14b99

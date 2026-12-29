@@ -23,21 +23,21 @@ public sealed record SignatureVerificationResult(bool Verified, bool Skipped, st
 /// <summary>
 /// Политика проверки подписи манифеста релиза (ревью 3).
 ///
-/// Манифест <c>SHA256SUMS.txt</c> подписывается GPG-ключом релизов, и приложение проверяет подпись,
-/// когда это возможно: есть <c>gpg.exe</c>, файл подписи <c>SHA256SUMS.txt.asc</c> и публичный ключ
-/// рядом с приложением. Если проверка недоступна, установка продолжается с проверкой хеша и
-/// предупреждением в журнале — такое ограничение явно описано в docs/updates.md.
+/// GPG-проверка форка включается только при наличии собственного публичного ключа
+/// <c>GPG-by-kopop2000.asc</c> рядом с приложением и подписи <c>SHA256SUMS.txt.asc</c> в релизе.
+/// Без собственного ключа обновление проверяется по HTTPS-манифесту SHA-256; ключ оригинального
+/// репозитория не используется и не поставляется.
 /// </summary>
 public static class UpdateSignaturePolicy
 {
     /// <summary>Имя файла подписи манифеста в релизе.</summary>
     public const string SignatureFileName = "SHA256SUMS.txt.asc";
 
-    /// <summary>Имя публичного ключа, поставляемого с приложением.</summary>
-    public const string PublicKeyFileName = "GPG-by-klondike0x.asc";
+    /// <summary>Имя собственного публичного ключа форка (не входит в пакет по умолчанию).</summary>
+    public const string PublicKeyFileName = "GPG-by-kopop2000.asc";
 
     private const string ReleasesUrlTemplate =
-        "https://github.com/klondike0x/FluxRoute/releases/download/{0}/" + SignatureFileName;
+        "https://github.com/kopop2000/FluxRoute/releases/download/{0}/" + SignatureFileName;
 
     /// <summary>Адрес подписи манифеста для тега релиза.</summary>
     public static string BuildSignatureUrl(string tagName)

@@ -8,6 +8,8 @@ public interface IZapret2StatusService
 
     void PublishOperationStatus(ProtectionStatus status, string diagnosticMessage);
 
+    void PublishProcessSnapshot(Zapret2ProcessSnapshot snapshot);
+
     Task<Zapret2StatusSnapshot> CheckAsync(
         Zapret2HealthInput input,
         string activeProfile,

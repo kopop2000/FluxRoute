@@ -29,6 +29,18 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         };
     }
 
+    public void PublishProcessSnapshot(Zapret2ProcessSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        _current = _current with
+        {
+            Winws2Running = snapshot.IsRunning,
+            Winws2StateKnown = snapshot.IsKnown,
+            StrategyActive = snapshot.IsProfileConfirmed,
+            CheckedAt = DateTimeOffset.Now
+        };
+    }
+
     public Task<Zapret2StatusSnapshot> CheckAsync(
         Zapret2HealthInput input,
         string activeProfile,
@@ -45,6 +57,7 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         {
             Status = status,
             Winws2Running = input.Winws2Running,
+            Winws2StateKnown = input.Winws2StateKnown,
             WinDivertAvailable = input.WinDivertAvailable,
             ProfileLoaded = input.ProfileLoaded,
             StrategyActive = input.StrategyActive,
@@ -72,14 +85,13 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         };
 
         var result = await _processHost.StartAsync(request, ct).ConfigureAwait(false);
-        if (!result.Success)
+        if (result.Success)
         {
-            _current = _current with
-            {
-                Status = ProtectionStatus.Error,
-                DiagnosticMessage = result.Message,
-                CheckedAt = DateTimeOffset.Now
-            };
+            PublishProcessSnapshot(ReadProcessSnapshotSafely());
+        }
+        else
+        {
+            PublishFailureSnapshot(result.Message);
         }
 
         return result;
@@ -96,7 +108,13 @@ public sealed class Zapret2StatusService : IZapret2StatusService
 
         var result = await _processHost.StopAsync(ct).ConfigureAwait(false);
         if (result.Success)
+        {
             _current = Zapret2StatusSnapshot.Stopped(result.Message);
+        }
+        else
+        {
+            PublishFailureSnapshot(result.Message);
+        }
 
         return result;
     }
@@ -118,7 +136,7 @@ public sealed class Zapret2StatusService : IZapret2StatusService
 
         var stop = await _processHost.StopAsync(ct).ConfigureAwait(false);
         if (!stop.Success)
-            return new(false, $"Восстановление остановлено: {stop.Message}");
+            return FailRepair($"Восстановление не может продолжиться: {stop.Message}");
 
         var delay = request.RestartDelay == default
             ? TimeSpan.FromMilliseconds(250)
@@ -127,47 +145,106 @@ public sealed class Zapret2StatusService : IZapret2StatusService
             await Task.Delay(delay, ct).ConfigureAwait(false);
 
         var start = await _processHost.StartAsync(request.ActiveProfile, ct).ConfigureAwait(false);
+        var failureMessage = start.Message;
         if (start.Success)
         {
             var snapshot = await checkAfterRestart(ct).ConfigureAwait(false);
             if (snapshot.Status is ProtectionStatus.Healthy or ProtectionStatus.Degraded)
                 return new(true, "Zapret2 восстановлен.", start.ProcessId);
+
+            failureMessage = string.IsNullOrWhiteSpace(snapshot.DiagnosticMessage)
+                ? "Проверка после восстановления не пройдена."
+                : snapshot.DiagnosticMessage;
         }
 
         if (request.AllowFallback && request.FallbackProfile is not null)
         {
             _logger.LogWarning("Активный профиль Zapret2 не восстановился. Используется разрешённый fallback.");
-            await _processHost.StopAsync(ct).ConfigureAwait(false);
+            var fallbackStop = await _processHost.StopAsync(ct).ConfigureAwait(false);
+            if (!fallbackStop.Success)
+                return FailRepair($"Fallback не может быть запущен: {fallbackStop.Message}");
+
             var fallback = await _processHost.StartAsync(request.FallbackProfile, ct).ConfigureAwait(false);
             if (fallback.Success)
             {
                 var snapshot = await checkAfterRestart(ct).ConfigureAwait(false);
                 if (snapshot.Status is ProtectionStatus.Healthy or ProtectionStatus.Degraded)
                     return new(true, "Zapret2 восстановлен с резервным профилем.", fallback.ProcessId);
+
+                failureMessage = string.IsNullOrWhiteSpace(snapshot.DiagnosticMessage)
+                    ? "Проверка резервного профиля после запуска не пройдена."
+                    : snapshot.DiagnosticMessage;
+            }
+            else
+            {
+                failureMessage = $"Резервный профиль не запустился: {fallback.Message}";
             }
         }
 
-        var message = start.Success
-            ? "Проверка после восстановления не пройдена."
-            : start.Message;
+        return FailRepair(failureMessage);
+    }
+
+    private Zapret2OperationResult FailRepair(string message)
+    {
+        PublishFailureSnapshot(message);
+        return new Zapret2OperationResult(false, message);
+    }
+
+    private Zapret2ProcessSnapshot ReadProcessSnapshotSafely()
+    {
+        try
+        {
+            return _processHost.Snapshot()
+                ?? new Zapret2ProcessSnapshot(
+                    false,
+                    Array.Empty<int>(),
+                    "Не удалось получить снимок процессов winws2.",
+                    IsKnown: false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception,
+                "Не удалось обновить состояние winws2.");
+            return new Zapret2ProcessSnapshot(
+                false,
+                Array.Empty<int>(),
+                "Не удалось безопасно проверить процессы winws2.",
+                IsKnown: false);
+        }
+    }
+
+    private void PublishFailureSnapshot(string message)
+    {
+        var snapshot = ReadProcessSnapshotSafely();
+        var diagnosticMessage = snapshot.IsKnown || string.IsNullOrWhiteSpace(snapshot.Detail)
+            ? message
+            : $"{message} {snapshot.Detail}";
+
         _current = _current with
         {
             Status = ProtectionStatus.Error,
-            DiagnosticMessage = message,
+            Winws2Running = snapshot.IsRunning,
+            Winws2StateKnown = snapshot.IsKnown,
+            StrategyActive = snapshot.IsProfileConfirmed,
+            DiagnosticMessage = diagnosticMessage,
             CheckedAt = DateTimeOffset.Now
         };
-        return new(false, message);
     }
 
     private static IReadOnlyList<Zapret2ComponentCheck> CreateChecks(Zapret2HealthInput input)
     {
-        var engineState = input.Winws2Running
-            ? ProtectionCheckState.Healthy
-            : input.UserStopped ? ProtectionCheckState.Stopped : ProtectionCheckState.Error;
+        var engineState = !input.Winws2StateKnown
+            ? ProtectionCheckState.Unknown
+            : input.Winws2Running
+                ? ProtectionCheckState.Healthy
+                : input.UserStopped ? ProtectionCheckState.Stopped : ProtectionCheckState.Error;
 
         return [
             new("winws2", "winws2", engineState,
-                input.Winws2Running ? "Процесс запущен." : input.UserStopped ? "Процесс остановлен пользователем." : "Процесс не найден."),
+                !input.Winws2StateKnown ? "Не удалось безопасно проверить процессы winws2."
+                    : input.Winws2Running ? "Процесс запущен."
+                    : input.UserStopped ? "Процесс остановлен пользователем."
+                    : "Процесс не найден."),
             new("windivert", "WinDivert", ToState(input.WinDivertAvailable),
                 input.WinDivertAvailable ? "Драйвер и библиотека доступны." : "WinDivert недоступен."),
             new("profile", "Активный профиль", ToState(input.ProfileLoaded && input.StrategyActive),
@@ -192,8 +269,10 @@ public sealed class Zapret2StatusService : IZapret2StatusService
         ProtectionStatus.Repairing => "Выполняется автоматическое восстановление…",
         ProtectionStatus.Healthy => "Все проверки Zapret2 пройдены.",
         ProtectionStatus.Degraded => "winws2 работает, но часть проверок не пройдена.",
+        _ when !input.Winws2StateKnown => "Не удалось безопасно проверить процесс winws2.",
         _ when !input.WinDivertAvailable => "WinDivert недоступен.",
         _ when !input.Winws2Running => "winws2 не запущен или завершился.",
+        _ when !input.StrategyActive => "Процесс winws2 найден, но FluxRoute не может подтвердить активность выбранного профиля.",
         _ when input.CriticalLogErrors => $"Критическая ошибка в логах{(string.IsNullOrWhiteSpace(logPath) ? "." : $": {logPath}")}",
         _ => "Критическая проверка Zapret2 не пройдена."
     };
@@ -207,6 +286,8 @@ public static class ProtectionStatusEvaluator
             return ProtectionStatus.Repairing;
         if (input.IsStarting)
             return ProtectionStatus.Starting;
+        if (!input.Winws2StateKnown)
+            return ProtectionStatus.Error;
         if (input.UserStopped)
             return ProtectionStatus.Stopped;
         if (!input.Winws2Running || !input.WinDivertAvailable || !input.ProfileLoaded || !input.StrategyActive || input.CriticalLogErrors)

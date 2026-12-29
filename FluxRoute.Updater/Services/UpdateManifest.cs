@@ -97,7 +97,7 @@ public static class UpdateIntegrityPolicy
     public const string ManifestFileName = "SHA256SUMS.txt";
 
     private const string ManifestUrlTemplate =
-        "https://github.com/klondike0x/FluxRoute/releases/download/{0}/" + ManifestFileName;
+        "https://github.com/kopop2000/FluxRoute/releases/download/{0}/" + ManifestFileName;
 
     /// <summary>Адрес манифеста для тега релиза.</summary>
     public static string BuildManifestUrl(string tagName)

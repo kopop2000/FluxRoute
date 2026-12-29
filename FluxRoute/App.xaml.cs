@@ -717,8 +717,15 @@ public partial class App : Application
             new NetworkChangeWatcher(sp.GetRequiredService<NetworkFingerprintProvider>()));
         services.AddSingleton<INetworkTrafficCounterSource, NetworkInterfaceTrafficCounterSource>();
         services.AddSingleton<INetworkTrafficMonitor, NetworkTrafficMonitor>();
+        services.AddSingleton<IYoutubePlaybackTelemetryStore, YoutubePlaybackTelemetryStore>();
+        services.AddSingleton<Zapret2EngineInstaller>();
+        services.AddSingleton<Zapret2RecipeCatalog>();
+        services.AddSingleton<IZapret2AdaptiveProbeRunner, Zapret2AdaptiveProbeRunner>();
+        services.AddSingleton<IZapret2AdaptiveOptimizationService, Zapret2AdaptiveOptimizationService>();
+        services.AddHostedService<ChromeTelemetryPipeService>();
 
-        services.AddSingleton<IZapret2ProcessHost, Zapret2ProcessHost>();        services.AddSingleton<IZapret2DiagnosticsService, Zapret2DiagnosticsService>();
+        services.AddSingleton<IZapret2ProcessHost, Zapret2ProcessHost>();
+        services.AddSingleton<IZapret2DiagnosticsService, Zapret2DiagnosticsService>();
         services.AddSingleton<IZapret2StatusService, Zapret2StatusService>();
         services.AddSingleton<IZapret2RecoveryService, Zapret2RecoveryService>();
         // ═══ v1.7.2: состояние службы драйвера WinDivert для разбора мгновенного выхода winws (issue #100) ═══
@@ -750,7 +757,11 @@ public partial class App : Application
             var zapret2Status = sp.GetRequiredService<IZapret2StatusService>();
             var zapret2Diagnostics = sp.GetRequiredService<IZapret2DiagnosticsService>();
             var zapret2Recovery = sp.GetRequiredService<IZapret2RecoveryService>();
-            var winDivertStateInspector = sp.GetRequiredService<IWinDivertStateInspector>();            var modsViewModel = sp.GetRequiredService<ModsViewModel>();
+            var winDivertStateInspector = sp.GetRequiredService<IWinDivertStateInspector>();
+            var youtubeTelemetry = sp.GetRequiredService<IYoutubePlaybackTelemetryStore>();
+            var youtubeLab = sp.GetRequiredService<IZapret2AdaptiveOptimizationService>();
+            var zapret2EngineInstaller = sp.GetRequiredService<Zapret2EngineInstaller>();
+            var modsViewModel = sp.GetRequiredService<ModsViewModel>();
             var doh = sp.GetRequiredService<DohViewModel>();
 
             return new MainViewModel(
@@ -775,7 +786,10 @@ public partial class App : Application
                 zapret2Status,
                 zapret2Diagnostics,
                 zapret2Recovery,
-                winDivertStateInspector);
+                winDivertStateInspector,
+                youtubeTelemetry,
+                youtubeLab,
+                zapret2EngineInstaller);
         });
         services.AddSingleton<ITrayPopupService, TrayPopupService>();
         services.AddSingleton<TrayIconService>();

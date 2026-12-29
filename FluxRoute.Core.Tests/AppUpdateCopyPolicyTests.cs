@@ -19,6 +19,7 @@ public sealed class AppUpdateCopyPolicyTests : IDisposable
     public void PreservedDirectories_ContainEngineAndMods()
     {
         Assert.Contains("engine", AppUpdateCopyPolicy.PreservedDirectories, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("engine2", AppUpdateCopyPolicy.PreservedDirectories, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("mods", AppUpdateCopyPolicy.PreservedDirectories, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -40,6 +41,7 @@ public sealed class AppUpdateCopyPolicyTests : IDisposable
             AppUpdateCopyPolicy.PreservedDirectories,
             list.Skip(excludeIndex + 1).Take(AppUpdateCopyPolicy.PreservedDirectories.Length));
         Assert.Contains("engine", AppUpdateCopyPolicy.PreservedDirectories, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("engine2", AppUpdateCopyPolicy.PreservedDirectories, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("mods", AppUpdateCopyPolicy.PreservedDirectories, StringComparer.OrdinalIgnoreCase);
 
         var filesIndex = list.IndexOf("/XF");
@@ -89,7 +91,7 @@ public sealed class AppUpdateCopyPolicyTests : IDisposable
 
         Assert.Contains("\"C:\\Tools&Utilities\\FluxRoute%%Build\"", command, StringComparison.Ordinal);
         Assert.Contains("\"C:\\Program Files\\FluxRoute&Stable\"", command, StringComparison.Ordinal);
-        Assert.Contains("/XD \"engine\" \"mods\"", command, StringComparison.Ordinal);
+        Assert.Contains("/XD \"engine\" \"engine2\" \"mods\"", command, StringComparison.Ordinal);
         Assert.DoesNotContain("xcopy", command, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -156,19 +158,23 @@ public sealed class AppUpdateCopyPolicyTests : IDisposable
 
         // Установка пользователя: свой движок, свой драйвер, свой мод и свои настройки.
         Directory.CreateDirectory(Path.Combine(installed, "engine", "bin"));
+        Directory.CreateDirectory(Path.Combine(installed, "engine2"));
         Directory.CreateDirectory(Path.Combine(installed, "mods", "user-mod"));
         File.WriteAllText(Path.Combine(installed, "engine", "bin", "WinDivert64.sys"), "user-driver-2.2");
         File.WriteAllText(Path.Combine(installed, "engine", "version.txt"), "user-engine");
+        File.WriteAllText(Path.Combine(installed, "engine2", "winws2.exe"), "user-zapret2");
         File.WriteAllText(Path.Combine(installed, "mods", "user-mod", "start.bat"), "rem user mod");
         File.WriteAllText(Path.Combine(installed, "fluxroute-settings.json"), "{\"user\":true}");
         File.WriteAllText(Path.Combine(installed, "FluxRoute.exe"), "old-app");
 
         // Пакет обновления: снапшот движка из релиза, чужие моды, новый exe и новая локализация.
         Directory.CreateDirectory(Path.Combine(package, "engine", "bin"));
+        Directory.CreateDirectory(Path.Combine(package, "engine2"));
         Directory.CreateDirectory(Path.Combine(package, "mods", "bundled-mod"));
         Directory.CreateDirectory(Path.Combine(package, "ru"));
         File.WriteAllText(Path.Combine(package, "engine", "bin", "WinDivert64.sys"), "bundled-driver-2.3");
         File.WriteAllText(Path.Combine(package, "engine", "version.txt"), "bundled-engine");
+        File.WriteAllText(Path.Combine(package, "engine2", "winws2.exe"), "bundled-zapret2");
         File.WriteAllText(Path.Combine(package, "mods", "bundled-mod", "start.bat"), "rem bundled");
         File.WriteAllText(Path.Combine(package, "FluxRoute.exe"), "new-app");
         File.WriteAllText(Path.Combine(package, "ru", "FluxRoute.resources.dll"), "ru-resources");
@@ -178,6 +184,7 @@ public sealed class AppUpdateCopyPolicyTests : IDisposable
 
         Assert.Equal("user-driver-2.2", File.ReadAllText(Path.Combine(installed, "engine", "bin", "WinDivert64.sys")));
         Assert.Equal("user-engine", File.ReadAllText(Path.Combine(installed, "engine", "version.txt")));
+        Assert.Equal("user-zapret2", File.ReadAllText(Path.Combine(installed, "engine2", "winws2.exe")));
         Assert.True(File.Exists(Path.Combine(installed, "mods", "user-mod", "start.bat")));
         Assert.False(Directory.Exists(Path.Combine(installed, "mods", "bundled-mod")));
         Assert.Equal("{\"user\":true}", File.ReadAllText(Path.Combine(installed, "fluxroute-settings.json")));
@@ -421,10 +428,14 @@ public sealed class InstallerPackageContractTests
     public void PortableUpdater_AndInstaller_UseTheSamePreservedDirectories()
     {
         var iss = ReadIss();
-        foreach (var directory in AppUpdateCopyPolicy.PreservedDirectories)
+        // Flowseal/Zapret1 and mods are first-install installer payloads. Zapret2 is installed
+        // separately into %LocalAppData% and must not be copied from an app release archive.
+        foreach (var directory in AppUpdateCopyPolicy.PreservedDirectories
+                     .Where(directory => !directory.Equals("engine2", StringComparison.OrdinalIgnoreCase)))
         {
             Assert.Contains($"..\\publish\\{directory}\\*", iss, StringComparison.OrdinalIgnoreCase);
         }
+        Assert.DoesNotContain("..\\publish\\engine2\\*", iss, StringComparison.OrdinalIgnoreCase);
 
         var robocopy = AppUpdateCopyPolicy.BuildRobocopyCommand(@"C:\src", @"C:\dst");
         foreach (var directory in AppUpdateCopyPolicy.PreservedDirectories)
@@ -450,13 +461,29 @@ public sealed class InstallerPackageContractTests
         // (проверено сборкой installer'а при ревью 1.7.2).
         var iss = ReadIss();
 
+        var requiredPayloads = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            @"..\publish\Resources\Zapret2\*",
+            @"..\publish\ChromeExtension\*",
+            @"..\publish\chrome-native-host\*"
+        };
+
         foreach (var entry in GetFileEntries(iss))
         {
             var source = GetParameter(entry, "Source");
-            if (source.Equals("..\\publish\\*", StringComparison.OrdinalIgnoreCase))
-                continue; // корневые файлы приложения есть всегда
+            var flags = GetParameter(entry, "Flags");
+            var isRequiredPayload = source.Equals(@"..\publish\*", StringComparison.OrdinalIgnoreCase)
+                || requiredPayloads.Contains(source);
 
-            Assert.Contains("skipifsourcedoesntexist", GetParameter(entry, "Flags"), StringComparison.OrdinalIgnoreCase);
+            if (isRequiredPayload)
+            {
+                // Root files and Adaptive Lab/Native Host payloads are mandatory for a valid release.
+                Assert.DoesNotContain("skipifsourcedoesntexist", flags, StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+
+            // Locale, optional engine/mod folders and the bundled pin can legitimately be absent.
+            Assert.Contains("skipifsourcedoesntexist", flags, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -468,6 +495,7 @@ public sealed class InstallerPackageContractTests
         // (проверено установкой installer'а при ревью 1.7.2). Поэтому результат замера кэшируется.
         var iss = ReadIss();
 
+        Assert.Contains("EngineDirectoryProbed", iss, StringComparison.Ordinal);
         Assert.Contains("EngineDirectoryProbed", iss, StringComparison.Ordinal);
         Assert.Contains("ModsDirectoryProbed", iss, StringComparison.Ordinal);
         Assert.Contains("if not EngineDirectoryProbed then", iss, StringComparison.Ordinal);

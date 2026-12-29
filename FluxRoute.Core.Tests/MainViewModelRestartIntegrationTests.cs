@@ -662,6 +662,7 @@ public sealed class MainViewModelRestartIntegrationTests : IDisposable
         {
             Assert.Equal(
                 [
+                    "остановка автономного подбора YouTube",
                     "остановка поиска winws.exe",
                     "остановка защиты",
                     "остановка zapret2",

@@ -19,7 +19,8 @@ public static class MainNavigation
         new(4, "МОДИФИКАЦИИ"),
         new(5, "ДИАГНОСТИКА"),
         new(6, "ЛОГИ"),
-        new(7, "НАСТРОЙКИ")
+        new(7, "YOUTUBE LAB"),
+        new(8, "НАСТРОЙКИ")
     ];
 
     public static string GetName(int index) =>

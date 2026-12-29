@@ -4,7 +4,11 @@ namespace FluxRoute.Core.Services;
 /// <param name="Pid">Идентификатор процесса.</param>
 /// <param name="ProcessName">Имя образа без расширения (winws, winws2).</param>
 /// <param name="ExecutablePath">Полный путь к исполняемому файлу, если его удалось получить.</param>
-public sealed record EngineProcessInfo(int Pid, string ProcessName, string? ExecutablePath);
+public sealed record EngineProcessInfo(
+    int Pid,
+    string ProcessName,
+    string? ExecutablePath,
+    long? StartTimeUtcTicks = null);
 
 /// <summary>
 /// Правила принадлежности процессов движка FluxRoute (ревью 4).
@@ -56,31 +60,77 @@ public static class OwnedProcessPolicy
     public static IReadOnlyList<EngineProcessInfo> EnumerateEngineProcesses(Func<int, string?> pathResolver)
     {
         ArgumentNullException.ThrowIfNull(pathResolver);
+        return EnumerateEngineProcessesCore(
+            pathResolver,
+            System.Diagnostics.Process.GetProcessesByName).Processes;
+    }
+
+    private static (IReadOnlyList<EngineProcessInfo> Processes, bool EnumerationFailed)
+        EnumerateEngineProcessesCore(
+            Func<int, string?> pathResolver,
+            Func<string, System.Diagnostics.Process[]> processEnumerator)
+    {
+        ArgumentNullException.ThrowIfNull(pathResolver);
+        ArgumentNullException.ThrowIfNull(processEnumerator);
 
         List<EngineProcessInfo> result = [];
+        var enumerationFailed = false;
+
         foreach (var name in EngineProcessNames)
         {
+            System.Diagnostics.Process[] processes;
             try
             {
-                foreach (var process in System.Diagnostics.Process.GetProcessesByName(name))
+                processes = processEnumerator(name);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // Нельзя считать сбой системного API подтверждением отсутствия процессов.
+                enumerationFailed = true;
+                continue;
+            }
+
+            foreach (var process in processes)
+            {
+                try
                 {
+                    var processId = process.Id;
+                    long? startTimeUtcTicks = null;
                     try
                     {
-                        result.Add(new EngineProcessInfo(process.Id, name, pathResolver(process.Id)));
+                        startTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks;
                     }
-                    finally
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
                     {
-                        process.Dispose();
+                        // Без времени старта процесс можно учитывать, но нельзя безопасно завершать по PID.
                     }
+
+                    string? executablePath;
+                    try
+                    {
+                        executablePath = pathResolver(processId);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        // Процесс найден, но путь не прочитан — классификатор пометит его Unknown.
+                        executablePath = null;
+                    }
+
+                    result.Add(new EngineProcessInfo(processId, name, executablePath, startTimeUtcTicks));
                 }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                // Список процессов недоступен — считаем, что своих процессов нет.
+                catch (Exception exception) when (
+                    exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // Процесс завершился во время перечисления; повторно проверим состояние при следующем снимке.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
             }
         }
 
-        return result;
+        return (result, enumerationFailed);
     }
 
     /// <summary>Перечисляет только свои процессы движка (по каталогу движка).</summary>
@@ -112,9 +162,29 @@ public static class OwnedProcessPolicy
         {
             try
             {
+                if (process.StartTimeUtcTicks is null)
+                {
+                    onProgress?.Invoke(
+                        $"⚠️ Не удалось подтвердить время старта {process.ProcessName} (PID {process.Pid}); процесс оставлен без изменений.");
+                    continue;
+                }
+
                 using var handle = System.Diagnostics.Process.GetProcessById(process.Pid);
+                if (handle.HasExited || !MatchesProcessIdentity(process, handle))
+                {
+                    onProgress?.Invoke(
+                        $"⚠️ PID {process.Pid} больше не принадлежит исходному процессу {process.ProcessName}; новый процесс не затронут.");
+                    continue;
+                }
+
                 handle.Kill(entireProcessTree: true);
-                handle.WaitForExit(5000);
+                if (!handle.WaitForExit(5000))
+                {
+                    onProgress?.Invoke(
+                        $"⚠️ Процесс {process.ProcessName} (PID {process.Pid}) не завершился за отведённое время.");
+                    continue;
+                }
+
                 killed++;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -134,10 +204,16 @@ public static class OwnedProcessPolicy
     /// Недоступный путь означает, что процесс может оказаться своим, поэтому освобождать единственный
     /// экземпляр нельзя, пока это не выяснено (ревью 16).
     /// </summary>
-    public readonly record struct EngineProcessOwnership(int Owned, int Unknown)
+    public readonly record struct EngineProcessOwnership(
+        int Owned,
+        int Unknown,
+        bool EnumerationFailed = false)
     {
-        /// <summary>Возможен ли свой процесс: подтверждён или его путь недоступен для чтения.</summary>
-        public bool MayBeOwned => Owned > 0 || Unknown > 0;
+        /// <summary>
+        /// Возможен ли свой процесс: подтверждён, его путь недоступен для чтения
+        /// или Windows не позволила завершить полное перечисление процессов.
+        /// </summary>
+        public bool MayBeOwned => Owned > 0 || Unknown > 0 || EnumerationFailed;
     }
 
     /// <summary>
@@ -149,7 +225,8 @@ public static class OwnedProcessPolicy
     public static EngineProcessOwnership ClassifyOwnership(
         IEnumerable<EngineProcessInfo> processes,
         IReadOnlyList<string> engineDirectories,
-        string processName)
+        string processName,
+        bool enumerationFailed = false)
     {
         ArgumentNullException.ThrowIfNull(processes);
         ArgumentNullException.ThrowIfNull(engineDirectories);
@@ -173,7 +250,7 @@ public static class OwnedProcessPolicy
                 owned++;
         }
 
-        return new EngineProcessOwnership(owned, unknown);
+        return new EngineProcessOwnership(owned, unknown, enumerationFailed);
     }
 
     /// <summary>Проверяет реальные процессы системы (путь получается без <c>MainModule</c>).</summary>
@@ -185,10 +262,77 @@ public static class OwnedProcessPolicy
         ArgumentNullException.ThrowIfNull(engineDirectories);
         ArgumentException.ThrowIfNullOrWhiteSpace(processName);
 
-        return ClassifyOwnership(
-            EnumerateEngineProcesses(pathResolver ?? ProcessPathResolver.Resolve),
+        return CheckOwnershipCore(
             engineDirectories,
-            processName);
+            processName,
+            pathResolver ?? ProcessPathResolver.Resolve,
+            System.Diagnostics.Process.GetProcessesByName);
+    }
+
+    internal static EngineProcessOwnership CheckOwnership(
+        IReadOnlyList<string> engineDirectories,
+        string processName,
+        Func<int, string?> pathResolver,
+        Func<string, System.Diagnostics.Process[]> processEnumerator)
+    {
+        ArgumentNullException.ThrowIfNull(engineDirectories);
+        ArgumentException.ThrowIfNullOrWhiteSpace(processName);
+        ArgumentNullException.ThrowIfNull(pathResolver);
+        ArgumentNullException.ThrowIfNull(processEnumerator);
+
+        return CheckOwnershipCore(engineDirectories, processName, pathResolver, processEnumerator);
+    }
+
+    private static EngineProcessOwnership CheckOwnershipCore(
+        IReadOnlyList<string> engineDirectories,
+        string processName,
+        Func<int, string?> pathResolver,
+        Func<string, System.Diagnostics.Process[]> processEnumerator)
+    {
+        var enumeration = EnumerateEngineProcessesCore(pathResolver, processEnumerator);
+        return ClassifyOwnership(
+            enumeration.Processes,
+            engineDirectories,
+            processName,
+            enumeration.EnumerationFailed);
+    }
+
+    /// <summary>
+    /// Проверяет, что открытый handle всё ещё относится к процессу, который был обнаружен ранее.
+    /// Сверяются PID, время старта и полный путь, чтобы повторное использование PID не затронуло другой процесс.
+    /// </summary>
+    public static bool MatchesProcessIdentity(EngineProcessInfo expected, System.Diagnostics.Process actual)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(actual);
+
+        if (expected.Pid <= 0
+            || expected.StartTimeUtcTicks is null
+            || string.IsNullOrWhiteSpace(expected.ExecutablePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (actual.HasExited
+                || actual.Id != expected.Pid
+                || actual.StartTime.ToUniversalTime().Ticks != expected.StartTimeUtcTicks.Value)
+            {
+                return false;
+            }
+
+            var actualPath = ProcessPathResolver.Resolve(actual.Id);
+            return !string.IsNullOrWhiteSpace(actualPath)
+                && string.Equals(
+                    Path.GetFullPath(actualPath),
+                    Path.GetFullPath(expected.ExecutablePath),
+                    StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Принадлежит ли процесс FluxRoute по пути исполняемого файла.</summary>

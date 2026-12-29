@@ -74,7 +74,12 @@ Source: "..\publish\tr\*"; DestDir: "{app}\tr"; Flags: ignoreversion recursesubd
 Source: "..\publish\zh-CN\*"; DestDir: "{app}\zh-CN"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "..\publish\zh-Hans\*"; DestDir: "{app}\zh-Hans"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "..\publish\zh-Hant\*"; DestDir: "{app}\zh-Hant"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
-; 3. Файлы движка и моды — только для НОВОЙ установки. На обновлении каталоги уже существуют,
+; 3. Ресурсы Adaptive Lab, Chrome extension и Native Messaging Host обязательны для установленной версии.
+;    Не ставим skipifsourcedoesntexist: релиз должен завершиться ошибкой, если payload не был опубликован.
+Source: "..\publish\Resources\Zapret2\*"; DestDir: "{app}\Resources\Zapret2"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\ChromeExtension\*"; DestDir: "{app}\ChromeExtension"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\chrome-native-host\*"; DestDir: "{app}\chrome-native-host"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 4. Файлы движка и моды — только для НОВОЙ установки. На обновлении каталоги уже существуют,
 ;    и Check пропускает вложенный набор; только bundled pin выше копируется отдельно.
 Source: "..\publish\engine\*"; DestDir: "{app}\engine"; Check: EngineDirectoryMissing; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist skipifsourcedoesntexist
 Source: "..\publish\mods\*"; DestDir: "{app}\mods"; Check: ModsDirectoryMissing; Flags: ignoreversion recursesubdirs createallsubdirs onlyifdoesntexist skipifsourcedoesntexist

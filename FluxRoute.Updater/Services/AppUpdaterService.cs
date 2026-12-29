@@ -38,18 +38,18 @@ public class AppUpdaterService : IAppUpdaterService
 {
     // GitHub REST API для получения последнего релиза
     private const string GitHubApiReleasesUrl =
-        "https://api.github.com/repos/klondike0x/FluxRoute/releases/latest";
+        "https://api.github.com/repos/kopop2000/FluxRoute/releases/latest";
 
     // Atom-лента релизов — fallback при лимитах API (не является GitHub API, лимитов нет)
     private const string ReleasesAtomUrl =
-        "https://github.com/klondike0x/FluxRoute/releases.atom";
+        "https://github.com/kopop2000/FluxRoute/releases.atom";
 
     // Прямой URL скачивания (не API, CDN GitHub — лимитов нет)
     private const string DownloadUrlTemplate =
-        "https://github.com/klondike0x/FluxRoute/releases/download/{0}/FluxRoute-{0}-portable.zip";
+        "https://github.com/kopop2000/FluxRoute/releases/download/{0}/FluxRoute-{0}-portable.zip";
 
     private const string InstallerDownloadUrlTemplate =
-        "https://github.com/klondike0x/FluxRoute/releases/download/{0}/FluxRoute-{0}-installer.exe";
+        "https://github.com/kopop2000/FluxRoute/releases/download/{0}/FluxRoute-{0}-installer.exe";
 
     private const string InstallerRegistryKey = @"Software\FluxRoute";
 
@@ -789,7 +789,7 @@ public class AppUpdaterService : IAppUpdaterService
                     echo [FluxRoute Updater] Внимание: engine\bin\WinDivert64.sys не найден — обновите движок Flowseal в приложении.
                     timeout /t 8 /nobreak > nul
                 )
-                echo [FluxRoute Updater] Файлы приложения обновлены (engine/ и mods/ сохранены).
+                echo [FluxRoute Updater] Файлы приложения обновлены; engine/, engine2/ и mods/ сохранены.
                 echo [FluxRoute Updater] Очищаем временные файлы...
                 del /F /Q "{tempZip}" > nul 2>&1
                 rd /S /Q "{tempDir}" > nul 2>&1
@@ -805,6 +805,7 @@ public class AppUpdaterService : IAppUpdaterService
                 start "" "{newExePath}"
                 start "" cmd /c "echo [FluxRoute Updater] Пакет не содержит доступный engine\flowseal-pin.txt или не удалось скопировать его. & timeout /t 25 /nobreak > nul"
                 exit /b 1
+
                 """;
 
             await File.WriteAllTextAsync(batPath, bat, System.Text.Encoding.UTF8, ct);

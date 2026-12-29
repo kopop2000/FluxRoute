@@ -18,7 +18,8 @@ public sealed record Zapret2HealthInput(
     bool StrategyActive,
     bool ConnectionHealthy,
     bool CriticalLogErrors,
-    bool TrafficMonitoringAvailable);
+    bool TrafficMonitoringAvailable,
+    bool Winws2StateKnown = true);
 
 public sealed record Zapret2RuntimeRequest(
     string EngineDirectory,
@@ -37,6 +38,7 @@ public sealed record Zapret2StatusSnapshot
 {
     public ProtectionStatus Status { get; init; } = ProtectionStatus.Stopped;
     public bool Winws2Running { get; init; }
+    public bool Winws2StateKnown { get; init; } = true;
     public bool WinDivertAvailable { get; init; }
     public bool ProfileLoaded { get; init; }
     public bool StrategyActive { get; init; }

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using FluxRoute.Core.Services;
 
 namespace FluxRoute.Core.Tests;
@@ -95,6 +96,21 @@ public sealed class EngineProcessOwnershipTests
 
         Assert.Contains("FluxRoute%%TEMP%%", kill, StringComparison.Ordinal);
         Assert.Contains("FluxRoute%%TEMP%%", check, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EnumerationFailure_IsNotTreatedAsNoOwnedProcesses()
+    {
+        var ownership = OwnedProcessPolicy.CheckOwnership(
+            Zapret2Roots,
+            "winws2",
+            _ => null,
+            _ => throw new Win32Exception("Access denied"));
+
+        Assert.Equal(0, ownership.Owned);
+        Assert.Equal(0, ownership.Unknown);
+        Assert.True(ownership.EnumerationFailed);
+        Assert.True(ownership.MayBeOwned);
     }
 
     [Fact]

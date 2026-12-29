@@ -37,8 +37,6 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     [ObservableProperty] private string updateStatus = "Не проверялось";
     [ObservableProperty] private bool isUpdating;
-    [ObservableProperty] private bool isDownloadingEngine;
-    [ObservableProperty] private string engineDownloadStatus = "";
     [ObservableProperty] private string currentEngineVersion = "—";
     [ObservableProperty] private string latestRemoteVersion = "—";
     [ObservableProperty] private string releaseNotes = "";
@@ -85,6 +83,27 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     private string EngineDir => _getEngineDir();
 
+    /// <summary>
+    /// True only when a legacy Flowseal/Zapret1 installation is present.
+    /// Zapret2 is installed independently by YouTube Adaptive Lab.
+    /// </summary>
+    public bool HasLegacyEngine
+    {
+        get
+        {
+            try
+            {
+                return Directory.Exists(EngineDir)
+                    && Directory.EnumerateFiles(EngineDir, "*.bat", SearchOption.TopDirectoryOnly).Any();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                _addAppLog($"Не удалось проверить legacy Flowseal/Zapret1: {exception.Message}");
+                return false;
+            }
+        }
+    }
+
     private void AddLog(string message)
     {
         UpdateLogs.Add(message);
@@ -94,7 +113,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     public async Task CheckOnStartupAsync()
     {
-        if (!_getAutoUpdateEnabled()) return;
+        if (!_getAutoUpdateEnabled() || !HasLegacyEngine) return;
 
         var (update, _) = await _updater.CheckForUpdateAsync(EngineDir);
         if (update is null) return;
@@ -362,109 +381,4 @@ public sealed partial class UpdatesViewModel : ObservableObject
         }
     }
 
-    public async Task AutoDownloadEngineAsync()
-    {
-        // ═══ Ревью 3: автоскачивание начинается с диалога подтверждения, поэтому без UI-потока
-        // оно невозможно и не должно выполняться: иначе блокирующее ожидание диспетчера
-        // останавливало конструктор MainViewModel (тесты, хедлесс-режим). ═══
-        if (Application.Current is null)
-            return;
-
-        IsDownloadingEngine = true;
-        EngineDownloadStatus = "🔍 Поиск последней версии Flowseal...";
-
-        try
-        {
-            var (update, error) = await _updater.GetLatestReleaseAsync();
-            if (update is null)
-            {
-                if (Application.Current != null && !Application.Current.Dispatcher.HasShutdownStarted)
-                {
-                    _ = Application.Current.Dispatcher.InvokeAsync(() =>
-                    {
-                        EngineDownloadStatus = $"❌ {error ?? "Не удалось получить информацию о релизе"}";
-                        _addAppLog($"❌ Flowseal: {error ?? "неизвестная ошибка"}");
-                        IsDownloadingEngine = false;
-                    });
-                }
-                return;
-            }
-
-            var confirmed = false;
-            if (Application.Current != null && !Application.Current.Dispatcher.HasShutdownStarted)
-            {
-                confirmed = await Application.Current.Dispatcher.InvokeAsync(() =>
-                    CustomDialog.Show(
-                        "⬇️ Скачивание Flowseal",
-                        $"Для работы FluxRoute необходим движок Flowseal (v{update.Version}).\n\n" +
-                        $"Источник: официальный GitHub-репозиторий\n" +
-                        $"github.com/Flowseal/zapret-discord-youtube\n\n" +
-                        $"Ссылка на скачивание:\n{update.DownloadUrl}\n\n" +
-                        $"Это open-source проект — исходный код доступен публично.\n" +
-                        $"После скачивания SHA-256 хеш будет отображён в логах.",
-                        "Скачать", "Отмена"));
-            }
-
-            if (!confirmed)
-            {
-                if (Application.Current != null && !Application.Current.Dispatcher.HasShutdownStarted)
-                {
-                    _ = Application.Current.Dispatcher.InvokeAsync(() =>
-                    {
-                        EngineDownloadStatus = "⏹ Скачивание отменено пользователем";
-                        _addAppLog("⏹ Пользователь отменил скачивание Flowseal");
-                        IsDownloadingEngine = false;
-                    });
-                }
-                return;
-            }
-
-            var success = await _updater.InstallUpdateAsync(EngineDir, update,
-                msg =>
-                {
-                    if (Application.Current is not null && !Application.Current.Dispatcher.HasShutdownStarted)
-                    {
-                        _ = Application.Current.Dispatcher.InvokeAsync(() =>
-                        {
-                            EngineDownloadStatus = msg;
-                            _addAppLog(msg);
-                        });
-                    }
-                });
-
-            if (Application.Current != null && !Application.Current.Dispatcher.HasShutdownStarted)
-            {
-                _ = Application.Current.Dispatcher.InvokeAsync(() =>
-                {
-                    if (success)
-                    {
-                        _setCurrentEngineVersion(_updater.GetLocalVersion(EngineDir));
-                        EngineDownloadStatus = $"✅ Flowseal {update.Version} установлен!";
-                        _addAppLog($"✅ Flowseal {update.Version} установлен автоматически");
-                        _addRecentLog($"✅ Flowseal {update.Version} установлен");
-                        _loadProfiles();
-                        _refreshDiagnostics();
-                    }
-                    else
-                    {
-                        _addAppLog("❌ Установка Flowseal не завершена");
-                        _addRecentLog("❌ Ошибка установки Flowseal");
-                    }
-                    IsDownloadingEngine = false;
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            if (Application.Current != null && !Application.Current.Dispatcher.HasShutdownStarted)
-            {
-                _ = Application.Current.Dispatcher.InvokeAsync(() =>
-                {
-                    EngineDownloadStatus = $"❌ Ошибка: {ex.Message}";
-                    _addAppLog($"❌ Автоскачивание Flowseal: {ex.Message}");
-                    IsDownloadingEngine = false;
-                });
-            }
-        }
-    }
 }
