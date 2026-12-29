@@ -599,8 +599,19 @@ throw 'Параметр TCP timestamps недоступен.'
         {
             var host = context.DnsEndPoint.Host;
             var addressesWatch = Stopwatch.StartNew();
-            var addresses = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
-            metrics.AddDns(addressesWatch.Elapsed.TotalMilliseconds);
+            var resolution = await AdaptiveDnsResolver.ResolveAsync(host, cancellationToken)
+                .ConfigureAwait(false);
+            metrics.AddDns(addressesWatch.Elapsed.TotalMilliseconds, resolution.Method);
+            if (resolution.UsedTcpFallback)
+            {
+                _logger.LogWarning(
+                    "System DNS failed for {Host} with {SystemDnsError}; DNS-over-TCP fallback resolved it via {DnsServer}.",
+                    host,
+                    resolution.SystemDnsError,
+                    resolution.DnsServer);
+            }
+
+            var addresses = resolution.Addresses;
 
             Exception? lastError = null;
             foreach (var address in addresses.Where(address => address.AddressFamily == AddressFamily.InterNetwork))
@@ -1372,6 +1383,7 @@ throw 'Параметр TCP timestamps недоступен.'
             _engineLogPath = engineLogPath;
         }
         private readonly List<double> _dns = [];
+        private readonly HashSet<string> _dnsResolutionMethods = new(StringComparer.Ordinal);
         private readonly List<double> _tcp = [];
         private bool _pageSucceeded;
         private int? _pageStatus;
@@ -1384,9 +1396,14 @@ throw 'Параметр TCP timestamps недоступен.'
         private long _segmentBytes;
         private double? _segmentDuration;
 
-        public void AddDns(double milliseconds)
+        public void AddDns(double milliseconds, string resolutionMethod)
         {
-            lock (_sync) _dns.Add(milliseconds);
+            lock (_sync)
+            {
+                _dns.Add(milliseconds);
+                if (!string.IsNullOrWhiteSpace(resolutionMethod))
+                    _dnsResolutionMethods.Add(resolutionMethod);
+            }
         }
 
         public void AddTcp(double milliseconds)
@@ -1470,6 +1487,9 @@ throw 'Параметр TCP timestamps недоступен.'
                     VideoSegmentBytesPerSecond = segmentRate,
                     SelectedVideoHeight = _height,
                     DnsMilliseconds = dns,
+                    DnsResolutionMethod = _dnsResolutionMethods.Count > 0
+                        ? string.Join("; ", _dnsResolutionMethods)
+                        : null,
                     TcpConnectMilliseconds = tcp,
                     PingMilliseconds = _pingMilliseconds,
                     TransportProtocol = _protocol,

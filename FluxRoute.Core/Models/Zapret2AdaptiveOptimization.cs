@@ -69,6 +69,7 @@ public sealed record AdaptiveProbeMetrics
     public double? VideoSegmentBytesPerSecond { get; init; }
     public int? SelectedVideoHeight { get; init; }
     public double? DnsMilliseconds { get; init; }
+    public string? DnsResolutionMethod { get; init; }
     public double? TcpConnectMilliseconds { get; init; }
     public double? PingMilliseconds { get; init; }
     public string? TransportProtocol { get; init; }
